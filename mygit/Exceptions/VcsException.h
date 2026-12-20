@@ -23,4 +23,12 @@ public:
 
 };
 
+class NotFoundException : public VcsException
+{
+public:
+    NotFoundException(const std::string& msg) : VcsException(msg)
+    {
+    }
+};
+
 #endif
