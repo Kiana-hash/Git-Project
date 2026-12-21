@@ -31,4 +31,20 @@ public:
     }
 };
 
+class InvalidPathException : public VcsException
+{
+public:
+    InvalidPathException(const std::string& msg) : VcsException(msg)
+    {
+    }
+};
+
+class StorageException : public VcsException
+{
+public:
+    StorageException(const std::string& msg) : VcsException(msg)
+    {
+    }
+};
+
 #endif
