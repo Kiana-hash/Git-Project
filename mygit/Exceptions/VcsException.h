@@ -47,4 +47,28 @@ public:
     }
 };
 
+class NotInitializedException : public VcsException
+{
+public:
+    NotInitializedException(const std::string& msg) : VcsException(msg)
+    {
+    }
+};
+
+class AlreadyInitializedException : public VcsException
+{
+public:
+    AlreadyInitializedException(const std::string& msg) : VcsException(msg)
+    {
+    }
+};
+
+class ValidationException : public VcsException
+{
+public:
+    ValidationException(const std::string& msg) : VcsException(msg)
+    {
+    }
+};
+
 #endif

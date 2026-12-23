@@ -5,6 +5,7 @@
 #include <sstream>
 #include <iomanip>
 #include <filesystem>
+#include "IRepositoryStorage.h"
 #include "FileManager.h"
 #include "../Core/Config.h"
 #include "../Core/Commit.h"
@@ -14,26 +15,59 @@
 #include "../Core/ChangeType.h"
 #include "../Exceptions/VcsException.h"
 
-class RepositoryStorage
+class RepositoryStorage : public IRepositoryStorage
 {
 private:
-    std::string repoPath;
+    std::string rootPath;   
+    std::string repoPath;   
     FileManager files;
+
+    std::string toLower(const std::string& text) const
+    {
+        std::string result = text;
+        for (int i = 0; i < (int)result.size(); i++)
+        {
+            if (result[i] >= 'A' && result[i] <= 'Z')
+            {
+                result[i] = (char)(result[i] + 32);
+            }
+        }
+        return result;
+    }
 
     void checkPath(const std::string& path) const
     {
         std::filesystem::path p(path);
         if (path.empty() || p.is_absolute() || p.has_root_name())
         {
-            throw VcsException("RepositoryStorage: invalid path: " + path);
+            throw InvalidPathException("RepositoryStorage: invalid path: " + path);
         }
-        for (const auto& part : p)
+        for (const std::filesystem::path& part : p)
         {
-            if (part == ".." || part == ".mygit")
+            std::string name = part.string();
+            if (name == ".." || toLower(name) == ".mygit")
             {
-                throw VcsException("RepositoryStorage: invalid path: " + path);
+                throw InvalidPathException("RepositoryStorage: invalid path: " + path);
             }
         }
+    }
+    std::string cleanRelative(const std::string& path) const
+    {
+        checkPath(path);
+
+        std::string clean = std::filesystem::path(path).lexically_normal().generic_string();
+        int length = (int)clean.size();
+        while (length > 0 && clean[length - 1] == '/')
+        {
+            length--;
+        }
+        clean = clean.substr(0, length);
+
+        if (clean.empty() || clean == ".")
+        {
+            throw InvalidPathException("RepositoryStorage: invalid path: " + path);
+        }
+        return clean;
     }
 
     void checkId(const std::string& id) const
@@ -42,7 +76,7 @@ private:
             id.find('/') != std::string::npos || id.find('\\') != std::string::npos ||
             id.find(':') != std::string::npos)
         {
-            throw VcsException("RepositoryStorage: invalid ID: " + id);
+            throw InvalidPathException("RepositoryStorage: invalid ID: " + id);
         }
     }
 
@@ -50,7 +84,7 @@ private:
     {
         if (!isInitialized())
         {
-            throw VcsException("RepositoryStorage: run git init first");
+            throw NotInitializedException("This folder is not a repository. Run \"git init\" first");
         }
     }
 
@@ -63,24 +97,44 @@ private:
 public:
     RepositoryStorage(const std::string& root)
     {
-        repoPath = (std::filesystem::path(root) / ".mygit").string();
+        try
+        {
+            rootPath = std::filesystem::absolute(root).lexically_normal().generic_string();
+        }
+        catch (const std::filesystem::filesystem_error&)
+        {
+            throw StorageException("RepositoryStorage: invalid project folder: " + root);
+        }
+
+        int length = (int)rootPath.size();
+        while (length > 1 && rootPath[length - 1] == '/')
+        {
+            length--;
+        }
+        rootPath = rootPath.substr(0, length);
+
+        repoPath = rootPath + "/.mygit";
     }
 
-    bool isInitialized() const
+    bool isInitialized() const override
     {
         return files.directoryExists(repoPath);
     }
 
-    void initialize()
+    std::string getPath() const override
+    {
+        return repoPath;
+    }
+
+    void initialize() override
     {
         if (isInitialized())
         {
-            throw VcsException("RepositoryStorage: repository already exists");
+            throw AlreadyInitializedException("A repository already exists in " + repoPath);
         }
         files.createDirectory(repoPath + "/staging/files");
         files.createDirectory(repoPath + "/refs/heads");
         files.createDirectory(repoPath + "/commits");
-        files.createDirectory(repoPath + "/pull-requests");
         files.writeFile(repoPath + "/HEAD", "ref: main");
         files.writeFile(repoPath + "/refs/heads/main", "");
         saveConfig(Config());
@@ -90,13 +144,13 @@ public:
         saveBranchTree(tree);
     }
 
-    std::string readHead() const
+    std::string readHead() const override
     {
         checkReady();
         return files.readFile(repoPath + "/HEAD");
     }
 
-    void writeHead(const std::string& head) const
+    void writeHead(const std::string& head) override
     {
         checkReady();
         if (head.substr(0, 5) == "ref: ")
@@ -110,7 +164,7 @@ public:
         files.writeFile(repoPath + "/HEAD", head);
     }
 
-    void saveConfig(const Config& config) const
+    void saveConfig(const Config& config) override
     {
         std::ostringstream text;
         text << std::quoted(config.getUserName()) << '\n';
@@ -119,14 +173,14 @@ public:
         files.writeFile(repoPath + "/config", text.str());
     }
 
-    Config loadConfig() const
+    Config loadConfig() const override
     {
         checkReady();
         std::istringstream text(files.readFile(repoPath + "/config"));
         std::string name, email, remote;
         if (!(text >> std::quoted(name) >> std::quoted(email) >> std::quoted(remote)))
         {
-            throw VcsException("RepositoryStorage: invalid config");
+            throw StorageException("RepositoryStorage: invalid config");
         }
         Config config;
         config.setUser(name, email);
@@ -134,7 +188,7 @@ public:
         return config;
     }
 
-    void saveRef(const std::string& branch, const std::string& commitId) const
+    void saveRef(const std::string& branch, const std::string& commitId) override
     {
         checkReady();
         checkPath(branch);
@@ -145,14 +199,18 @@ public:
         files.writeFile(repoPath + "/refs/heads/" + branch, commitId);
     }
 
-    std::string loadRef(const std::string& branch) const
+    std::string loadRef(const std::string& branch) const override
     {
         checkReady();
         checkPath(branch);
+        if (!files.fileExists(repoPath + "/refs/heads/" + branch))
+        {
+            throw NotFoundException("RepositoryStorage: branch not found: " + branch);
+        }
         return files.readFile(repoPath + "/refs/heads/" + branch);
     }
 
-    RefTable loadRefs() const
+    RefTable loadRefs() const override
     {
         checkReady();
         RefTable refs;
@@ -164,7 +222,7 @@ public:
         return refs;
     }
 
-    void saveBranchTree(const BranchTree& tree) const
+    void saveBranchTree(const BranchTree& tree) override
     {
         checkReady();
         MyArrayList<std::string> names = tree.getBranchNames();
@@ -187,14 +245,14 @@ public:
         files.writeFile(repoPath + "/refs/branch-tree", text.str());
     }
 
-    BranchTree loadBranchTree() const
+    BranchTree loadBranchTree() const override
     {
         checkReady();
         std::istringstream text(files.readFile(repoPath + "/refs/branch-tree"));
         int count;
         if (!(text >> count) || count < 0)
         {
-            throw VcsException("RepositoryStorage: invalid branch tree");
+            throw StorageException("RepositoryStorage: invalid branch tree");
         }
         BranchTree tree;
         for (int i = 0; i < count; i++)
@@ -204,7 +262,7 @@ public:
             if (!(text >> std::quoted(name) >> std::quoted(parent) >>
                   std::quoted(fork) >> commitsCount) || commitsCount < 0)
             {
-                throw VcsException("RepositoryStorage: invalid branch info");
+                throw StorageException("RepositoryStorage: invalid branch info");
             }
             checkPath(name);
             tree.addBranch(name, parent, fork);
@@ -213,7 +271,7 @@ public:
                 std::string id;
                 if (!(text >> std::quoted(id)))
                 {
-                    throw VcsException("RepositoryStorage: invalid branch history");
+                    throw StorageException("RepositoryStorage: invalid branch history");
                 }
                 checkId(id);
                 tree.addCommit(name, id);
@@ -222,13 +280,13 @@ public:
         return tree;
     }
 
-    void saveMergeState(const std::string& content) const
+    void saveMergeState(const std::string& content) override
     {
         checkReady();
         files.writeFile(repoPath + "/MERGE_STATE", content);
     }
 
-    std::string loadMergeState() const
+    std::string loadMergeState() const override
     {
         checkReady();
         if (!files.fileExists(repoPath + "/MERGE_STATE"))
@@ -238,7 +296,7 @@ public:
         return files.readFile(repoPath + "/MERGE_STATE");
     }
 
-    void clearMergeState() const
+    void clearMergeState() override
     {
         checkReady();
         if (files.fileExists(repoPath + "/MERGE_STATE"))
@@ -247,7 +305,7 @@ public:
         }
     }
 
-    void saveStagingArea(const StagingArea& staging) const
+    void saveStagingArea(const StagingArea& staging) override
     {
         checkReady();
         MyArrayList<StagedEntry> entries = staging.getEntries();
@@ -264,14 +322,14 @@ public:
         files.writeFile(repoPath + "/staging/index", text.str());
     }
 
-    StagingArea loadStagingArea() const
+    StagingArea loadStagingArea() const override
     {
         checkReady();
         std::istringstream text(files.readFile(repoPath + "/staging/index"));
         int count;
         if (!(text >> count) || count < 0)
         {
-            throw VcsException("RepositoryStorage: invalid staging index");
+            throw StorageException("RepositoryStorage: invalid staging index");
         }
         StagingArea staging;
         for (int i = 0; i < count; i++)
@@ -279,7 +337,7 @@ public:
             std::string path, type, hash;
             if (!(text >> std::quoted(path) >> type >> std::quoted(hash)))
             {
-                throw VcsException("RepositoryStorage: invalid staged entry");
+                throw StorageException("RepositoryStorage: invalid staged entry");
             }
             checkPath(path);
             staging.stage(StagedEntry(path, changeTypeFromString(type), hash));
@@ -287,35 +345,29 @@ public:
         return staging;
     }
 
-    void saveStagedFile(const std::string& path, const std::string& content) const
+    void saveStagedFile(const std::string& path, const std::string& content) override
     {
         checkReady();
         checkPath(path);
         files.writeFile(repoPath + "/staging/files/" + path, content);
     }
 
-    void clearStaging() const
+    void clearStaging() override
     {
         checkReady();
-        try
-        {
-            std::filesystem::remove_all(repoPath + "/staging");
-        }
-        catch (const std::filesystem::filesystem_error&)
-        {
-            throw VcsException("RepositoryStorage: cannot clear staging");
-        }
+        files.deleteDirectory(repoPath + "/staging");
         files.createDirectory(repoPath + "/staging/files");
         files.writeFile(repoPath + "/staging/index", "0\n");
     }
 
-    void saveCommit(const Commit& commit) const
+    void saveCommit(const Commit& commit) override
     {
         checkReady();
         std::string folder = commitFolder(commit.getHash());
-        if (files.directoryExists(folder))
+
+        if (files.fileExists(folder + "/info"))
         {
-            throw VcsException("RepositoryStorage: commit already exists");
+            throw StorageException("RepositoryStorage: commit already exists");
         }
         MyArrayList<TrackedFile> tracked = commit.getFileList();
 
@@ -328,12 +380,12 @@ public:
             {
                 if (!files.fileExists(repoPath + "/staging/files/" + f.getPath()))
                 {
-                    throw VcsException("RepositoryStorage: staged copy missing: " + f.getPath());
+                    throw StorageException("RepositoryStorage: staged copy missing: " + f.getPath());
                 }
             }
             else if (!files.fileExists(commitFolder(f.getSourceCommitId()) + "/files/" + f.getPath()))
             {
-                throw VcsException("RepositoryStorage: source file missing: " + f.getPath());
+                throw StorageException("RepositoryStorage: source file missing: " + f.getPath());
             }
         }
 
@@ -365,10 +417,15 @@ public:
         files.writeFile(folder + "/info", text.str());
     }
 
-    Commit loadCommit(const std::string& id) const
+    Commit loadCommit(const std::string& id) const override
     {
         checkReady();
         std::string folder = commitFolder(id);
+        if (!files.fileExists(folder + "/info"))
+        {
+            throw NotFoundException("RepositoryStorage: commit not found: " + id);
+        }
+
         std::istringstream text(files.readFile(folder + "/info"));
         std::string hash, parent, author, message;
         long long time;
@@ -376,7 +433,7 @@ public:
         if (!(text >> std::quoted(hash) >> std::quoted(parent) >>
               std::quoted(author) >> time >> std::quoted(message) >> count) || count < 0 || hash != id)
         {
-            throw VcsException("RepositoryStorage: invalid commit info: " + id);
+            throw StorageException("RepositoryStorage: invalid commit info: " + id);
         }
         Commit commit(hash, parent, author, time, message);
         for (int i = 0; i < count; i++)
@@ -384,7 +441,7 @@ public:
             std::string path, fileHash, source;
             if (!(text >> std::quoted(path) >> std::quoted(fileHash) >> std::quoted(source)))
             {
-                throw VcsException("RepositoryStorage: invalid file entry: " + id);
+                throw StorageException("RepositoryStorage: invalid file entry: " + id);
             }
             checkPath(path);
             checkId(source);
@@ -393,13 +450,45 @@ public:
         return commit;
     }
 
-    std::string readCommittedFile(const std::string& commitId, const std::string& path) const
+    std::string readCommittedFile(const std::string& commitId, const std::string& path) const override
     {
         checkReady();
         checkPath(path);
         Commit commit = loadCommit(commitId);
         const TrackedFile& tracked = commit.getFile(path);
         return files.readFile(commitFolder(tracked.getSourceCommitId()) + "/files/" + path);
+    }
+
+    std::string normalizePath(const std::string& path) const override
+    {
+        return cleanRelative(path);
+    }
+
+    bool workingFileExists(const std::string& path) const override
+    {
+        return files.fileExists(rootPath + "/" + cleanRelative(path));
+    }
+
+    std::string readWorkingFile(const std::string& path) const override
+    {
+        return files.readFile(rootPath + "/" + cleanRelative(path));
+    }
+
+    void writeWorkingFile(const std::string& path, const std::string& content) override
+    {
+        files.writeFile(rootPath + "/" + cleanRelative(path), content);
+    }
+
+    void deleteWorkingFile(const std::string& path) override
+    {
+        std::string clean = cleanRelative(path);
+        files.deleteFile(rootPath + "/" + clean);
+        files.deleteEmptyParentFolders(rootPath, clean);
+    }
+
+    MyArrayList<std::string> listWorkingFiles() const override
+    {
+        return files.listFiles(rootPath);
     }
 };
 

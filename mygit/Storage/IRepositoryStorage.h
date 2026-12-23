@@ -1,0 +1,57 @@
+#ifndef I_REPOSITORY_STORAGE_H
+#define I_REPOSITORY_STORAGE_H
+
+#include <string>
+#include "../Core/Config.h"
+#include "../Core/Commit.h"
+#include "../Core/RefTable.h"
+#include "../Core/StagingArea.h"
+#include "../DataStructures/BranchTree.h"
+#include "../DataStructures/MyArrayList.h"
+
+class IRepositoryStorage
+{
+public:
+    virtual ~IRepositoryStorage()
+    {
+    }
+
+    virtual bool isInitialized() const = 0;
+    virtual void initialize() = 0;                
+    virtual std::string getPath() const = 0;         
+
+    virtual std::string readHead() const = 0;          
+    virtual void writeHead(const std::string& head) = 0;
+
+    virtual void saveConfig(const Config& config) = 0;
+    virtual Config loadConfig() const = 0;
+
+    virtual void saveRef(const std::string& branch, const std::string& commitId) = 0;
+    virtual std::string loadRef(const std::string& branch) const = 0;
+    virtual RefTable loadRefs() const = 0;
+
+    virtual void saveBranchTree(const BranchTree& tree) = 0;
+    virtual BranchTree loadBranchTree() const = 0;
+
+    virtual void saveMergeState(const std::string& content) = 0;
+    virtual std::string loadMergeState() const = 0;     
+    virtual void clearMergeState() = 0;
+
+    virtual void saveStagingArea(const StagingArea& staging) = 0;
+    virtual StagingArea loadStagingArea() const = 0;
+    virtual void saveStagedFile(const std::string& path, const std::string& content) = 0;
+    virtual void clearStaging() = 0;
+
+    virtual void saveCommit(const Commit& commit) = 0;
+    virtual Commit loadCommit(const std::string& id) const = 0;
+    virtual std::string readCommittedFile(const std::string& commitId, const std::string& path) const = 0;
+
+    virtual std::string normalizePath(const std::string& path) const = 0;
+    virtual bool workingFileExists(const std::string& path) const = 0;
+    virtual std::string readWorkingFile(const std::string& path) const = 0;
+    virtual void writeWorkingFile(const std::string& path, const std::string& content) = 0;
+    virtual void deleteWorkingFile(const std::string& path) = 0;  
+    virtual MyArrayList<std::string> listWorkingFiles() const = 0;
+};
+
+#endif

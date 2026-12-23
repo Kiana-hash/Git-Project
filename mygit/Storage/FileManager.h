@@ -13,15 +13,29 @@ class FileManager
 public:
     bool fileExists(const std::string& path) const
     {
-        return std::filesystem::is_regular_file(path);
+        try
+        {
+            return std::filesystem::is_regular_file(path);
+        }
+        catch (const std::filesystem::filesystem_error&)
+        {
+            return false;
+        }
     }
 
     bool directoryExists(const std::string& path) const
     {
-        return std::filesystem::is_directory(path);
+        try
+        {
+            return std::filesystem::is_directory(path);
+        }
+        catch (const std::filesystem::filesystem_error&)
+        {
+            return false;
+        }
     }
 
-    void createDirectory(const std::string& path) const
+    void createDirectory(const std::string& path)
     {
         try
         {
@@ -29,17 +43,22 @@ public:
         }
         catch (const std::filesystem::filesystem_error&)
         {
-            throw VcsException("FileManager: cannot create directory: " + path);
+            throw StorageException("FileManager: cannot create directory: " + path);
         }
     }
 
     std::string readFile(const std::string& path) const
     {
+        if (!fileExists(path))
+        {
+            throw NotFoundException("FileManager: file not found: " + path);
+        }
+
         std::ifstream file(path, std::ios::binary);
 
         if (!file.is_open())
         {
-            throw VcsException("FileManager: cannot open file: " + path);
+            throw StorageException("FileManager: cannot open file: " + path);
         }
 
         std::string content = "";
@@ -52,13 +71,13 @@ public:
 
         if (file.bad())
         {
-            throw VcsException("FileManager: cannot read file: " + path);
+            throw StorageException("FileManager: cannot read file: " + path);
         }
 
         return content;
     }
 
-    void writeFile(const std::string& path, const std::string& content) const
+    void writeFile(const std::string& path, const std::string& content)
     {
         std::filesystem::path filePath(path);
 
@@ -71,7 +90,7 @@ public:
 
         if (!file.is_open())
         {
-            throw VcsException("FileManager: cannot open file for writing: " + path);
+            throw StorageException("FileManager: cannot open file for writing: " + path);
         }
 
         for (size_t i = 0; i < content.size(); i++)
@@ -83,30 +102,82 @@ public:
 
         if (!file)
         {
-            throw VcsException("FileManager: cannot write file: " + path);
+            throw StorageException("FileManager: cannot write file: " + path);
         }
     }
 
-    void deleteFile(const std::string& path) const
+    void deleteFile(const std::string& path)
     {
+        if (!fileExists(path))
+        {
+            throw NotFoundException("FileManager: file not found: " + path);
+        }
+
         try
         {
-            if (!std::filesystem::is_regular_file(path) || !std::filesystem::remove(path))
-            {
-                throw VcsException("FileManager: file not found: " + path);
-            }
+            std::filesystem::remove(path);
         }
         catch (const std::filesystem::filesystem_error&)
         {
-            throw VcsException("FileManager: cannot delete file: " + path);
+            throw StorageException("FileManager: cannot delete file: " + path);
         }
     }
 
-    void copyFile(const std::string& source, const std::string& destination) const
+    void deleteDirectory(const std::string& path)
+    {
+        try
+        {
+            std::filesystem::remove_all(path);
+        }
+        catch (const std::filesystem::filesystem_error&)
+        {
+            throw StorageException("FileManager: cannot delete directory: " + path);
+        }
+    }
+
+    void deleteEmptyParentFolders(const std::string& rootFolder, const std::string& relativePath)
+    {
+        std::string folder = relativePath;
+
+        while (true)
+        {
+            int slash = -1;
+            for (int i = (int)folder.size() - 1; i >= 0; i--)
+            {
+                if (folder[i] == '/')
+                {
+                    slash = i;
+                    break;
+                }
+            }
+            if (slash == -1)
+            {
+                break;                         
+            }
+
+            folder = folder.substr(0, slash);     
+            std::string fullFolder = rootFolder + "/" + folder;
+
+            try
+            {
+                if (!std::filesystem::is_empty(fullFolder))
+                {
+                    break;                          
+                }
+                std::filesystem::remove(fullFolder);
+            }
+            catch (const std::filesystem::filesystem_error&)
+            {
+                break;
+            }
+        }
+    }
+
+    void copyFile(const std::string& source, const std::string& destination)
     {
         if (!fileExists(source))
         {
-            throw VcsException("FileManager: file not found: " + source);
+            throw NotFoundException("FileManager: file not found: " + source);
         }
 
         std::filesystem::path destPath(destination);
@@ -123,7 +194,7 @@ public:
         }
         catch (const std::filesystem::filesystem_error&)
         {
-            throw VcsException("FileManager: cannot copy file: " + source);
+            throw StorageException("FileManager: cannot copy file: " + source);
         }
     }
 
@@ -131,7 +202,7 @@ public:
     {
         if (!directoryExists(directory))
         {
-            throw VcsException("FileManager: directory not found: " + directory);
+            throw NotFoundException("FileManager: directory not found: " + directory);
         }
 
         MyArrayList<std::string> files;
@@ -158,7 +229,7 @@ public:
         }
         catch (const std::filesystem::filesystem_error&)
         {
-            throw VcsException("FileManager: cannot list files in: " + directory);
+            throw StorageException("FileManager: cannot list files in: " + directory);
         }
 
         return files;
