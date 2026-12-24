@@ -71,4 +71,12 @@ public:
     }
 };
 
+class InvalidCommandException : public VcsException
+{
+public:
+    InvalidCommandException(const std::string& msg) : VcsException(msg)
+    {
+    }
+};
+
 #endif
