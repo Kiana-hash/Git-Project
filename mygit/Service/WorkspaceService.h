@@ -94,7 +94,8 @@ private:
         {
             if (last.getFile(path).getHash() == hash)
             {
-                staging.unstage(path);      
+                staging.unstage(path); 
+                storage->deleteStagedFile(path);       
                 return;
             }
             type = ChangeType::MODIFIED;
@@ -112,7 +113,8 @@ private:
         }
         else
         {
-            staging.unstage(path);          
+            staging.unstage(path);
+            storage->deleteStagedFile(path);             
         }
     }
 
@@ -165,26 +167,29 @@ public:
         AVLTree<std::string, bool> workingTree = toTree(storage->listWorkingFiles());
         int matches = 0;
 
-        MyArrayList<std::string> workingFiles = workingTree.keys();
-        for (int i = 0; i < workingFiles.size(); i++)
-        {
-            const std::string& file = workingFiles.get(i);
-            if (wholeProject || isInside(file, target))
-            {
-                stageFile(file, last, staging);
-                matches++;
-            }
-        }
 
         MyArrayList<std::string> tracked = getTrackedFiles(last, staging);
         for (int i = 0; i < tracked.size(); i++)
         {
-            const std::string& file = tracked.get(i);
-            if ((wholeProject || isInside(file, target)) && !workingTree.containsKey(file))
-            {
-                stageDeletion(file, last, staging);
-                matches++;
-            }
+          const std::string& file = tracked.get(i);
+          bool selected = wholeProject || isInside(file, target) || isInside(target, file);
+
+        if (selected && !workingTree.containsKey(file))
+        {
+          stageDeletion(file, last, staging);
+          matches++;
+        }
+       }
+
+        MyArrayList<std::string> workingFiles = workingTree.keys();
+        for (int i = 0; i < workingFiles.size(); i++)
+        {
+         const std::string& file = workingFiles.get(i);
+         if (wholeProject || isInside(file, target))
+         {
+           stageFile(file, last, staging);
+           matches++;
+         }
         }
 
         if (matches == 0 && !wholeProject)

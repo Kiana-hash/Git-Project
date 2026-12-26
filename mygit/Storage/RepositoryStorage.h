@@ -409,6 +409,19 @@ public:
         files.writeFile(repoPath + "/staging/files/" + path, content);
     }
 
+    void deleteStagedFile(const std::string& path) override
+    {
+        checkReady();
+        checkPath(path);
+        std::string folder = repoPath + "/staging/files";
+
+        if (files.fileExists(folder + "/" + path))
+        {
+          files.deleteFile(folder + "/" + path);
+          files.deleteEmptyParentFolders(folder, path);
+        }
+    }
+
     void clearStaging() override
     {
         checkReady();
