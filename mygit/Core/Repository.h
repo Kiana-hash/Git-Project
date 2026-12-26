@@ -95,6 +95,15 @@ public:
         return getCommit(getHeadCommitId());
     }
 
+    Commit getLastCommit() const
+    {
+        if (!hasHeadCommit())
+        {
+            return Commit();
+        }
+        return getHeadCommit();
+    }
+
     void addCommit(const Commit& commit)
     {
         commits.put(commit.getHash(), commit);

@@ -23,7 +23,6 @@ private:
     Repository* repository;             
     Hasher hasher;
 
-    // The current time in milliseconds.
     long long nowInMilliseconds() const
     {
         std::chrono::milliseconds ms = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -82,29 +81,17 @@ public:
             throw MergeInProgressException("A merge is in progress: finish it with git conflict resolve first");
         }
 
-        bool hasLast = repository->hasHeadCommit();
-        Commit last;
-        if (hasLast)
-        {
-            last = repository->getHeadCommit();         
-        }
-        std::string parentId = "";
-        if (hasLast)
-        {
-            parentId = last.getHash();
-        }
+        Commit last = repository->getLastCommit();
+        std::string parentId = last.getHash();
 
-        AVLTree<std::string, TrackedFile> files;     
+        AVLTree<std::string, TrackedFile> files;
 
-        if (hasLast)
+        MyArrayList<TrackedFile> oldFiles = last.getFileList();
+        for (int i = 0; i < oldFiles.size(); i++)
         {
-            MyArrayList<TrackedFile> oldFiles = last.getFileList();
-            for (int i = 0; i < oldFiles.size(); i++)
+            if (!staging.contains(oldFiles.get(i).getPath()))
             {
-                if (!staging.contains(oldFiles.get(i).getPath()))
-                {
-                    files.put(oldFiles.get(i).getPath(), oldFiles.get(i));
-                }
+                files.put(oldFiles.get(i).getPath(), oldFiles.get(i));
             }
         }
 

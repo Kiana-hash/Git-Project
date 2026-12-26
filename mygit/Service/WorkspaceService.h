@@ -26,14 +26,9 @@ private:
         return path == "." || path == "./" || path == ".\\";
     }
 
-    bool startsWith(const std::string& text, const std::string& start) const
-    {
-        return text.substr(0, (int)start.size()) == start;
-    }
-
     bool isInside(const std::string& file, const std::string& folder) const
     {
-        return file == folder || startsWith(file, folder + "/");
+        return file == folder || file.find(folder + "/") == 0;
     }
 
     bool isStagedAsDeleted(const StagingArea& staging, const std::string& path) const
@@ -41,76 +36,84 @@ private:
         return staging.contains(path) && staging.get(path).getType() == ChangeType::DELETED;
     }
 
-    AVLTree<std::string, bool> toSet(const MyArrayList<std::string>& paths) const
+    AVLTree<std::string, bool> toTree(const MyArrayList<std::string>& paths) const
     {
-        AVLTree<std::string, bool> set;
+        AVLTree<std::string, bool> tree;
         for (int i = 0; i < paths.size(); i++)
         {
-            set.put(paths.get(i), true);
+            tree.put(paths.get(i), true);
         }
-        return set;
+        return tree;
     }
 
-    AVLTree<std::string, bool> trackedPaths(const Commit& last, bool hasLast, const StagingArea& staging) const
+    MyArrayList<std::string> getTrackedFiles(const Commit& last, const StagingArea& staging) const
     {
         AVLTree<std::string, bool> tracked;
 
-        if (hasLast)
+        MyArrayList<TrackedFile> committed = last.getFileList();
+        for (int i = 0; i < committed.size(); i++)
         {
-            MyArrayList<TrackedFile> committed = last.getFileList();
-            for (int i = 0; i < committed.size(); i++)
-            {
-                const std::string& path = committed.get(i).getPath();
-                if (!isStagedAsDeleted(staging, path))
-                {
-                    tracked.put(path, true);
-                }
-            }
+            tracked.put(committed.get(i).getPath(), true);
         }
 
         MyArrayList<StagedEntry> entries = staging.getEntries();
         for (int i = 0; i < entries.size(); i++)
         {
-            if (entries.get(i).getType() != ChangeType::DELETED)
+            if (entries.get(i).getType() == ChangeType::DELETED)
+            {
+                tracked.remove(entries.get(i).getPath());
+            }
+            else
             {
                 tracked.put(entries.get(i).getPath(), true);
             }
         }
-        return tracked;
+        return tracked.keys();
     }
 
-    void stageFile(const std::string& path, const Commit& last, bool hasLast, StagingArea& staging)
+    std::string getOldHash(const std::string& path, const Commit& last, const StagingArea& staging) const
+    {
+        if (staging.contains(path))
+        {
+            return staging.get(path).getHash();
+        }
+        if (last.hasFile(path))
+        {
+            return last.getFile(path).getHash();
+        }
+        return "";
+    }
+
+    void stageFile(const std::string& path, const Commit& last, StagingArea& staging)
     {
         std::string content = storage->readWorkingFile(path);
         std::string hash = hasher.hashBlob(content);
 
-        bool inLastCommit = hasLast && last.hasFile(path);
-
-        if (inLastCommit && last.getFile(path).getHash() == hash)
-        {
-            staging.unstage(path);         
-            return;
-        }
-
         ChangeType type = ChangeType::ADDED;
-        if (inLastCommit)
+        if (last.hasFile(path))
         {
+            if (last.getFile(path).getHash() == hash)
+            {
+                staging.unstage(path);      
+                return;
+            }
             type = ChangeType::MODIFIED;
         }
+
         staging.stage(StagedEntry(path, type, hash));
         storage->saveStagedFile(path, content);
     }
 
-    void stageDeletion(const std::string& path, const Commit& last, bool hasLast, StagingArea& staging)
+    void stageDeletion(const std::string& path, const Commit& last, StagingArea& staging)
     {
-        if (hasLast && last.hasFile(path))
+        if (last.hasFile(path))
         {
             staging.stage(StagedEntry(path, ChangeType::DELETED, ""));
         }
         else
         {
-            staging.unstage(path);   
-        }       
+            staging.unstage(path);          
+        }
     }
 
     void addSection(std::string& text, const std::string& title, const MyArrayList<std::string>& lines) const
@@ -151,42 +154,35 @@ public:
         repository->requireInitialized();
 
         bool wholeProject = isWholeProject(pathArgument);
-        std::string folder = "";
+        std::string target = "";
         if (!wholeProject)
         {
-            folder = storage->normalizePath(pathArgument);     
+            target = storage->normalizePath(pathArgument);
         }
 
-        bool hasLast = repository->hasHeadCommit();
-        Commit last;
-        if (hasLast)
-        {
-            last = repository->getHeadCommit();      
-        }
+        Commit last = repository->getLastCommit();
         StagingArea staging = storage->loadStagingArea();
-        MyArrayList<std::string> workingFiles = storage->listWorkingFiles();
-        AVLTree<std::string, bool> workingSet = toSet(workingFiles);
-
+        AVLTree<std::string, bool> workingTree = toTree(storage->listWorkingFiles());
         int matches = 0;
 
-        MyArrayList<std::string> sortedWorking = workingSet.keys();
-        for (int i = 0; i < sortedWorking.size(); i++)
+        MyArrayList<std::string> workingFiles = workingTree.keys();
+        for (int i = 0; i < workingFiles.size(); i++)
         {
-            const std::string& file = sortedWorking.get(i);
-            if (wholeProject || isInside(file, folder))
+            const std::string& file = workingFiles.get(i);
+            if (wholeProject || isInside(file, target))
             {
-                stageFile(file, last, hasLast, staging);
+                stageFile(file, last, staging);
                 matches++;
             }
         }
 
-        MyArrayList<std::string> tracked = trackedPaths(last, hasLast, staging).keys();
+        MyArrayList<std::string> tracked = getTrackedFiles(last, staging);
         for (int i = 0; i < tracked.size(); i++)
         {
             const std::string& file = tracked.get(i);
-            if ((wholeProject || isInside(file, folder)) && !workingSet.containsKey(file))
+            if ((wholeProject || isInside(file, target)) && !workingTree.containsKey(file))
             {
-                stageDeletion(file, last, hasLast, staging);
+                stageDeletion(file, last, staging);
                 matches++;
             }
         }
@@ -205,32 +201,16 @@ public:
         repository->requireInitialized();
         std::string path = storage->normalizePath(pathArgument);
 
-        bool hasLast = repository->hasHeadCommit();
-        Commit last;
-        if (hasLast)
-        {
-            last = repository->getHeadCommit();        
-        }
+        Commit last = repository->getLastCommit();
         StagingArea staging = storage->loadStagingArea();
 
-        bool inLastCommit = hasLast && last.hasFile(path);
-        bool stagedAsDeleted = isStagedAsDeleted(staging, path);
-        bool stagedAsNewOrChanged = staging.contains(path) && !stagedAsDeleted;
-
-        bool tracked = (inLastCommit && !stagedAsDeleted) || stagedAsNewOrChanged;
-        if (!tracked)
+        bool known = last.hasFile(path) || staging.contains(path);
+        if (!known || isStagedAsDeleted(staging, path))
         {
             throw NotFoundException("The file is not tracked: " + path);
         }
 
-        if (inLastCommit)
-        {
-            staging.stage(StagedEntry(path, ChangeType::DELETED, ""));
-        }
-        else
-        {
-            staging.unstage(path);      
-        }
+        stageDeletion(path, last, staging);
 
         if (storage->workingFileExists(path))
         {
@@ -244,15 +224,10 @@ public:
     {
         repository->requireInitialized();
 
-        bool hasLast = repository->hasHeadCommit();
-        Commit last;
-        if (hasLast)
-        {
-            last = repository->getHeadCommit();         
-        }
+        Commit last = repository->getLastCommit();
         StagingArea staging = storage->loadStagingArea();
+        MyArrayList<std::string> tracked = getTrackedFiles(last, staging);
 
-        MyArrayList<std::string> tracked = trackedPaths(last, hasLast, staging).keys();
         std::string text = "";
         for (int i = 0; i < tracked.size(); i++)
         {
@@ -269,14 +244,9 @@ public:
     {
         repository->requireInitialized();
 
-        bool hasLast = repository->hasHeadCommit();
-        Commit last;
-        if (hasLast)
-        {
-            last = repository->getHeadCommit();     
-        }
+        Commit last = repository->getLastCommit();
         StagingArea staging = storage->loadStagingArea();
-        AVLTree<std::string, bool> workingSet = toSet(storage->listWorkingFiles());
+        AVLTree<std::string, bool> workingTree = toTree(storage->listWorkingFiles());
 
         std::string text = "";
         if (repository->isHeadDetached())
@@ -301,42 +271,27 @@ public:
 
         MyArrayList<std::string> modifiedLines;
         MyArrayList<std::string> untrackedLines;
-        MyArrayList<std::string> workingFiles = workingSet.keys();
+        MyArrayList<std::string> workingFiles = workingTree.keys();
         for (int i = 0; i < workingFiles.size(); i++)
         {
             const std::string& path = workingFiles.get(i);
+            std::string oldHash = getOldHash(path, last, staging);
 
-            bool hasReference = false;
-            std::string referenceHash = "";
-            if (staging.contains(path))
+            if (oldHash == "")
             {
-                if (staging.get(path).getType() != ChangeType::DELETED)
-                {
-                    hasReference = true;
-                    referenceHash = staging.get(path).getHash();
-                }
+                untrackedLines.add(path);
             }
-            else if (hasLast && last.hasFile(path))
-            {
-                hasReference = true;
-                referenceHash = last.getFile(path).getHash();
-            }
-
-            if (!hasReference)
-            {
-                untrackedLines.add(path);   
-            }
-            else if (hasher.hashBlob(storage->readWorkingFile(path)) != referenceHash)
+            else if (hasher.hashBlob(storage->readWorkingFile(path)) != oldHash)
             {
                 modifiedLines.add(path);
             }
         }
 
         MyArrayList<std::string> deletedLines;
-        MyArrayList<std::string> tracked = trackedPaths(last, hasLast, staging).keys();
+        MyArrayList<std::string> tracked = getTrackedFiles(last, staging);
         for (int i = 0; i < tracked.size(); i++)
         {
-            if (!workingSet.containsKey(tracked.get(i)))
+            if (!workingTree.containsKey(tracked.get(i)))
             {
                 deletedLines.add(tracked.get(i));
             }
