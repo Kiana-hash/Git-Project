@@ -2,8 +2,6 @@
 #define REPOSITORY_STORAGE_H
 
 #include <string>
-#include <sstream>
-#include <iomanip>
 #include <filesystem>
 #include "IRepositoryStorage.h"
 #include "FileManager.h"
@@ -112,6 +110,18 @@ private:
         return repoPath + "/commits/" + id;
     }
 
+    long long toNumber(const std::string& text) const
+    {
+        try
+        {
+            return std::stoll(text);
+        }
+        catch (const std::exception&)
+        {
+            throw StorageException("RepositoryStorage: not a number: " + text);
+        }
+    }
+
 public:
     RepositoryStorage(const std::string& root)
     {
@@ -212,25 +222,20 @@ public:
 
     void saveConfig(const Config& config) override
     {
-        std::ostringstream text;
-        text << std::quoted(config.getUserName()) << '\n';
-        text << std::quoted(config.getUserEmail()) << '\n';
-        text << std::quoted(config.getRemotePath()) << '\n';
-        files.writeFile(repoPath + "/config", text.str());
+        std::string text = "";
+        text += config.getUserName() + "\n";
+        text += config.getUserEmail() + "\n";
+        text += config.getRemotePath() + "\n";
+        files.writeFile(repoPath + "/config", text);
     }
 
     Config loadConfig() const override
     {
         checkReady();
-        std::istringstream text(files.readFile(repoPath + "/config"));
-        std::string name, email, remote;
-        if (!(text >> std::quoted(name) >> std::quoted(email) >> std::quoted(remote)))
-        {
-            throw StorageException("RepositoryStorage: invalid config");
-        }
+        MyArrayList<std::string> lines = files.readLines(repoPath + "/config");
         Config config;
-        config.setUser(name, email);
-        config.setRemotePath(remote);
+        config.setUser(lines.get(0), lines.get(1));
+        config.setRemotePath(lines.get(2));
         return config;
     }
 
@@ -272,53 +277,49 @@ public:
     {
         checkReady();
         MyArrayList<std::string> names = tree.getBranchNames();
-        std::ostringstream text;
-        text << names.size() << '\n';
+        std::string text = std::to_string(names.size()) + "\n";
+
         for (int i = 0; i < names.size(); i++)
         {
-            const std::string& name = names.get(i);
+            std::string name = names.get(i);
             checkPath(name);
             const MyLinkedList<std::string>& commits = tree.getCommits(name);
-            text << std::quoted(name) << ' '
-                 << std::quoted(tree.getParentName(name)) << ' '
-                 << std::quoted(tree.getForkCommitId(name)) << ' '
-                 << commits.size() << '\n';
+
+            text += name + "\n";
+            text += tree.getParentName(name) + "\n";
+            text += tree.getForkCommitId(name) + "\n";
+            text += std::to_string(commits.size()) + "\n";
+
             for (int j = 0; j < commits.size(); j++)
             {
-                text << std::quoted(commits.get(j)) << '\n';
+                text += commits.get(j) + "\n";
             }
         }
-        files.writeFile(repoPath + "/refs/branch-tree", text.str());
+        files.writeFile(repoPath + "/refs/branch-tree", text);
     }
 
     BranchTree loadBranchTree() const override
     {
         checkReady();
-        std::istringstream text(files.readFile(repoPath + "/refs/branch-tree"));
-        int count;
-        if (!(text >> count) || count < 0)
-        {
-            throw StorageException("RepositoryStorage: invalid branch tree");
-        }
+        MyArrayList<std::string> lines = files.readLines(repoPath + "/refs/branch-tree");
+        int next = 0;  
+
         BranchTree tree;
+        int count = toNumber(lines.get(next++));
+
         for (int i = 0; i < count; i++)
         {
-            std::string name, parent, fork;
-            int commitsCount;
-            if (!(text >> std::quoted(name) >> std::quoted(parent) >>
-                  std::quoted(fork) >> commitsCount) || commitsCount < 0)
-            {
-                throw StorageException("RepositoryStorage: invalid branch info");
-            }
+            std::string name = lines.get(next++);
+            std::string parent = lines.get(next++);
+            std::string fork = lines.get(next++);
+            int commitsCount = toNumber(lines.get(next++));
+
             checkPath(name);
             tree.addBranch(name, parent, fork);
+
             for (int j = 0; j < commitsCount; j++)
             {
-                std::string id;
-                if (!(text >> std::quoted(id)))
-                {
-                    throw StorageException("RepositoryStorage: invalid branch history");
-                }
+                std::string id = lines.get(next++);
                 checkId(id);
                 tree.addCommit(name, id);
             }
@@ -355,36 +356,34 @@ public:
     {
         checkReady();
         MyArrayList<StagedEntry> entries = staging.getEntries();
-        std::ostringstream text;
-        text << entries.size() << '\n';
+        std::string text = std::to_string(entries.size()) + "\n";
+
         for (int i = 0; i < entries.size(); i++)
         {
             const StagedEntry& e = entries.get(i);
             checkPath(e.getPath());
-            text << std::quoted(e.getPath()) << ' '
-                 << changeTypeToString(e.getType()) << ' '
-                 << std::quoted(e.getHash()) << '\n';
+            text += e.getPath() + "\n";
+            text += changeTypeToString(e.getType()) + "\n";
+            text += e.getHash() + "\n";
         }
-        files.writeFile(repoPath + "/staging/index", text.str());
+        files.writeFile(repoPath + "/staging/index", text);
     }
 
     StagingArea loadStagingArea() const override
     {
         checkReady();
-        std::istringstream text(files.readFile(repoPath + "/staging/index"));
-        int count;
-        if (!(text >> count) || count < 0)
-        {
-            throw StorageException("RepositoryStorage: invalid staging index");
-        }
+        MyArrayList<std::string> lines = files.readLines(repoPath + "/staging/index");
+        int next = 0;
+
         StagingArea staging;
+        int count = toNumber(lines.get(next++));
+
         for (int i = 0; i < count; i++)
         {
-            std::string path, type, hash;
-            if (!(text >> std::quoted(path) >> type >> std::quoted(hash)))
-            {
-                throw StorageException("RepositoryStorage: invalid staged entry");
-            }
+            std::string path = lines.get(next++);
+            std::string type = lines.get(next++);
+            std::string hash = lines.get(next++);
+
             checkPath(path);
             staging.stage(StagedEntry(path, changeTypeFromString(type), hash));
         }
@@ -435,19 +434,20 @@ public:
             }
         }
 
-        std::ostringstream text;
-        text << std::quoted(commit.getHash()) << '\n';
-        text << std::quoted(commit.getParentHash()) << '\n';
-        text << std::quoted(commit.getAuthor()) << '\n';
-        text << commit.getTimestamp() << '\n';
-        text << std::quoted(commit.getMessage()) << '\n';
-        text << tracked.size() << '\n';
+        std::string text = "";
+        text += commit.getHash() + "\n";
+        text += commit.getParentHash() + "\n";
+        text += commit.getAuthor() + "\n";
+        text += std::to_string(commit.getTimestamp()) + "\n";
+        text += commit.getMessage() + "\n";
+        text += std::to_string(tracked.size()) + "\n";
+
         for (int i = 0; i < tracked.size(); i++)
         {
             const TrackedFile& f = tracked.get(i);
-            text << std::quoted(f.getPath()) << ' '
-                 << std::quoted(f.getHash()) << ' '
-                 << std::quoted(f.getSourceCommitId()) << '\n';
+            text += f.getPath() + "\n";
+            text += f.getHash() + "\n";
+            text += f.getSourceCommitId() + "\n";
         }
 
         files.createDirectory(folder + "/files");
@@ -460,7 +460,7 @@ public:
                                folder + "/files/" + f.getPath());
             }
         }
-        files.writeFile(folder + "/info", text.str());
+        files.writeFile(folder + "/info", text);
     }
 
     Commit loadCommit(const std::string& id) const override
@@ -472,23 +472,29 @@ public:
             throw NotFoundException("Commit not found: " + id);
         }
 
-        std::istringstream text(files.readFile(folder + "/info"));
-        std::string hash, parent, author, message;
-        long long time;
-        int count;
-        if (!(text >> std::quoted(hash) >> std::quoted(parent) >>
-              std::quoted(author) >> time >> std::quoted(message) >> count) || count < 0 || hash != id)
+        MyArrayList<std::string> lines = files.readLines(folder + "/info");
+        int next = 0;
+
+        std::string hash = lines.get(next++);
+        std::string parent = lines.get(next++);
+        std::string author = lines.get(next++);
+        long long time = toNumber(lines.get(next++));
+        std::string message = lines.get(next++);
+        int count = toNumber(lines.get(next++));
+
+        if (hash != id)
         {
             throw StorageException("RepositoryStorage: invalid commit info: " + id);
         }
+
         Commit commit(hash, parent, author, time, message);
+
         for (int i = 0; i < count; i++)
         {
-            std::string path, fileHash, source;
-            if (!(text >> std::quoted(path) >> std::quoted(fileHash) >> std::quoted(source)))
-            {
-                throw StorageException("RepositoryStorage: invalid file entry: " + id);
-            }
+            std::string path = lines.get(next++);
+            std::string fileHash = lines.get(next++);
+            std::string source = lines.get(next++);
+
             checkPath(path);
             checkId(source);
             commit.addFile(TrackedFile(path, fileHash, source));

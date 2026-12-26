@@ -77,6 +77,31 @@ public:
         return content;
     }
 
+    MyArrayList<std::string> readLines(const std::string& path) const
+    {
+        if (!fileExists(path))
+        {
+            throw NotFoundException("FileManager: file not found: " + path);
+        }
+
+        std::ifstream file(path);
+
+        if (!file.is_open())
+        {
+            throw StorageException("FileManager: cannot open file: " + path);
+        }
+
+        MyArrayList<std::string> lines;
+        std::string line;
+
+        while (std::getline(file, line))  
+        {
+            lines.add(line);
+        }
+
+        return lines;
+    }
+
     void writeFile(const std::string& path, const std::string& content)
     {
         std::filesystem::path filePath(path);
@@ -93,10 +118,7 @@ public:
             throw StorageException("FileManager: cannot open file for writing: " + path);
         }
 
-        for (size_t i = 0; i < content.size(); i++)
-        {
-            file.put(content[i]);
-        }
+        file << content;
 
         file.close();
 
