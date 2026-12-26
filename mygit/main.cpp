@@ -24,28 +24,32 @@ int main(int argc, char* argv[])
         return 1;
     }
 
-    RepositoryStorage storage(projectFolder);
+    ConsoleView view;
 
-    Repository repository;
-    if (storage.isInitialized())
+    try
     {
-        try
+        RepositoryStorage storage(projectFolder);
+        Repository repository;
+        if (storage.isInitialized())
         {
             storage.loadRepository(repository);
         }
-        catch (const VcsException& error)
-        {
-            std::cout << "Error: cannot load the repository: " << error.what() << std::endl;
-            return 1;
-        }
+
+        RepositoryService repositoryService(&storage, &repository);
+        WorkspaceService workspaceService(&storage, &repository);
+        CommitService commitService(&storage, &repository);
+        CLI cli(&repositoryService, &workspaceService, &commitService, &view);
+
+        cli.run();
     }
-
-    RepositoryService repositoryService(&storage, &repository);
-    WorkspaceService workspaceService(&storage, &repository);
-    CommitService commitService(&storage, &repository);
-    ConsoleView view;
-    CLI cli(&repositoryService, &workspaceService, &commitService, &view);
-
-    cli.run();
-    return 0;
+    catch (const VcsException& error)
+    {
+        view.showError(error.what());
+        return 1;
+    }
+    catch (const std::exception& error)
+    {
+        view.showError(std::string("Unexpected problem: ") + error.what());
+        return 1;
+    }
 }
