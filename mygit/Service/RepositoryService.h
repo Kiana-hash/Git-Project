@@ -3,32 +3,33 @@
 
 #include <string>
 #include "../Storage/IRepositoryStorage.h"
+#include "../Core/Repository.h"
 #include "../Core/Config.h"
 #include "../Exceptions/VcsException.h"
+
 
 class RepositoryService
 {
 private:
-    IRepositoryStorage* storage;
-
+    IRepositoryStorage* storage;       
+    Repository* repository;             
 public:
-    RepositoryService(IRepositoryStorage* repositoryStorage)
+    RepositoryService(IRepositoryStorage* repositoryStorage, Repository* repositoryInMemory)
     {
         storage = repositoryStorage;
+        repository = repositoryInMemory;
     }
 
     std::string init()
     {
-        storage->initialize();     
+        storage->initialize();  
+        storage->loadRepository(*repository);      
         return "Initialized empty repository in " + storage->getPath();
     }
 
     std::string registerUser(const std::string& name, const std::string& email)
     {
-        if (!storage->isInitialized())
-        {
-            throw NotInitializedException("This folder is not a repository. Run \"git init\" first");
-        }
+        repository->requireInitialized();
 
         if (name.empty())
         {

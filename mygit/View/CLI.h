@@ -4,13 +4,20 @@
 #include <string>
 #include <exception>
 #include "ConsoleView.h"
-#include "../Service/CommandProcessor.h"
+#include "../Service/RepositoryService.h"
+#include "../Service/WorkspaceService.h"
+#include "../Service/CommitService.h"
 #include "../Exceptions/VcsException.h"
+
+
+const int MAX_WORDS = 50;
 
 class CLI
 {
 private:
-    CommandProcessor* processor;
+    RepositoryService* repositoryService;
+    WorkspaceService* workspaceService;
+    CommitService* commitService;
     ConsoleView* view;
 
     std::string trim(const std::string& text) const
@@ -18,15 +25,76 @@ private:
         int start = 0;
         int end = (int)text.size();
 
-        while (start < end && (text[start] == ' ' || text[start] == '\t' ))
+        while (start < end && (text[start] == ' ' || text[start] == '\t'))
         {
             start++;
         }
-        while (end > start && (text[end - 1] == ' ' || text[end - 1] == '\t' ))
+        while (end > start && (text[end - 1] == ' ' || text[end - 1] == '\t'))
         {
             end--;
         }
         return text.substr(start, end - start);
+    }
+
+    int splitLine(const std::string& line, std::string words[]) const
+    {
+        int count = 0;
+        std::string current = "";
+        bool inQuotes = false;
+        bool inWord = false;            
+
+        for (int i = 0; i < (int)line.size(); i++)
+        {
+            char c = line[i];
+
+            if (c == '"')
+            {
+                inQuotes = !inQuotes;
+                inWord = true;
+            }
+            else if ((c == ' ' || c == '\t') && !inQuotes)
+            {
+                if (inWord)
+                {
+                    if (count == MAX_WORDS)
+                    {
+                        throw InvalidCommandException("Too many words in the command");
+                    }
+                    words[count] = current;
+                    count++;
+                    current = "";
+                    inWord = false;
+                }
+            }
+            else
+            {
+                current += c;
+                inWord = true;
+            }
+        }
+
+        if (inQuotes)
+        {
+            throw InvalidCommandException("A closing quote is missing: " + line);
+        }
+        if (inWord)
+        {
+            if (count == MAX_WORDS)
+            {
+                throw InvalidCommandException("Too many words in the command");
+            }
+            words[count] = current;
+            count++;
+        }
+        return count;
+    }
+
+    void requireArguments(int actual, int expected, const std::string& usage) const
+    {
+        if (actual != expected)
+        {
+            throw InvalidCommandException("Wrong arguments. Usage: " + usage);
+        }
     }
 
     std::string helpText() const
@@ -34,15 +102,86 @@ private:
         return "Commands:\n"
                "  git init                        Create a repository in this folder\n"
                "  git register <name> <email>     Set the author (use \"\" around a name with spaces)\n"
+               "  git add <path | .>              Stage a file, a folder or everything\n"
+               "  git rm <file_path>              Delete a file and stage its deletion\n"
+               "  git ls-files                    List the tracked files\n"
+               "  git commit -m \"<message>\"       Save the staged changes as a commit\n"
+               "  git status                      Show the state of the files\n"
                "  help                            Show this list\n"
                "  exit                            Leave the program";
     }
 
 public:
-    CLI(CommandProcessor* commandProcessor, ConsoleView* consoleView)
+    CLI(RepositoryService* repository, WorkspaceService* workspace, CommitService* commits, ConsoleView* consoleView)
     {
-        processor = commandProcessor;
+        repositoryService = repository;
+        workspaceService = workspace;
+        commitService = commits;
         view = consoleView;
+    }
+
+    std::string execute(const std::string& line)
+    {
+        std::string words[MAX_WORDS];
+        int count = splitLine(line, words);
+
+        if (count == 0)
+        {
+            return "";
+        }
+        if (words[0] != "git")
+        {
+            throw InvalidCommandException("Unknown command: " + words[0] + " (type help to see the commands)");
+        }
+        if (count == 1)
+        {
+            throw InvalidCommandException("Missing command after git (type help to see the commands)");
+        }
+
+        std::string command = words[1];
+        int argumentCount = count - 2;
+
+        if (command == "init")
+        {
+            requireArguments(argumentCount, 0, "git init");
+            return repositoryService->init();
+        }
+        if (command == "register")
+        {
+            requireArguments(argumentCount, 2, "git register <name> <email>");
+            return repositoryService->registerUser(words[2], words[3]);
+        }
+        if (command == "add")
+        {
+            requireArguments(argumentCount, 1, "git add <path | .>");
+            return workspaceService->add(words[2]);
+        }
+        if (command == "rm")
+        {
+            requireArguments(argumentCount, 1, "git rm <file_path>");
+            return workspaceService->removeFile(words[2]);
+        }
+        if (command == "ls-files")
+        {
+            requireArguments(argumentCount, 0, "git ls-files");
+            return workspaceService->listFiles();
+        }
+        if (command == "commit")
+        {
+            requireArguments(argumentCount, 2, "git commit -m \"<message>\"");
+            if (words[2] != "-m")
+            {
+                throw InvalidCommandException("Wrong arguments. Usage: git commit -m \"<message>\"");
+            }
+            return commitService->commit(words[3]);
+        }
+        if (command == "status")
+        {
+            requireArguments(argumentCount, 0, "git status");
+            return workspaceService->status();
+        }
+
+        throw InvalidCommandException("Unknown git command: " + command + " (type help to see the commands)");
     }
 
     void run()
@@ -54,7 +193,7 @@ public:
             std::string line;
             if (!view->readLine(line))
             {
-                break;                
+                break;                            
             }
 
             line = trim(line);
@@ -74,17 +213,17 @@ public:
 
             try
             {
-                std::string result = processor->execute(line);
+                std::string result = execute(line);
                 if (!result.empty())
                 {
                     view->showLine(result);
                 }
             }
-            catch (const VcsException& error)     
+            catch (const VcsException& error)   
             {
                 view->showError(error.what());
             }
-            catch (const std::exception& error)     
+            catch (const std::exception& error)   
             {
                 view->showError(std::string("Unexpected problem: ") + error.what());
             }

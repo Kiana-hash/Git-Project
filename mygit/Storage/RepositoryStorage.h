@@ -18,8 +18,8 @@
 class RepositoryStorage : public IRepositoryStorage
 {
 private:
-    std::string rootPath;   
-    std::string repoPath;   
+    std::string rootPath;  
+    std::string repoPath;  
     FileManager files;
 
     std::string toLower(const std::string& text) const
@@ -40,17 +40,18 @@ private:
         std::filesystem::path p(path);
         if (path.empty() || p.is_absolute() || p.has_root_name())
         {
-            throw InvalidPathException("RepositoryStorage: invalid path: " + path);
+            throw InvalidPathException("Invalid path: " + path);
         }
         for (const std::filesystem::path& part : p)
         {
             std::string name = part.string();
             if (name == ".." || toLower(name) == ".mygit")
             {
-                throw InvalidPathException("RepositoryStorage: invalid path: " + path);
+                throw InvalidPathException("Invalid path: " + path);
             }
         }
     }
+
     std::string cleanRelative(const std::string& path) const
     {
         checkPath(path);
@@ -65,7 +66,7 @@ private:
 
         if (clean.empty() || clean == ".")
         {
-            throw InvalidPathException("RepositoryStorage: invalid path: " + path);
+            throw InvalidPathException("Invalid path: " + path);
         }
         return clean;
     }
@@ -76,7 +77,7 @@ private:
             id.find('/') != std::string::npos || id.find('\\') != std::string::npos ||
             id.find(':') != std::string::npos)
         {
-            throw InvalidPathException("RepositoryStorage: invalid ID: " + id);
+            throw InvalidPathException("Invalid ID: " + id);
         }
     }
 
@@ -86,6 +87,23 @@ private:
         {
             throw NotInitializedException("This folder is not a repository. Run \"git init\" first");
         }
+    }
+
+    std::string commitIdOfInfoPath(const std::string& path) const
+    {
+        std::string ending = "/info";
+        int length = (int)path.size();
+        if (length <= (int)ending.size() || path.substr(length - (int)ending.size()) != ending)
+        {
+            return "";
+        }
+
+        std::string id = path.substr(0, length - (int)ending.size());
+        if (id.find('/') != std::string::npos)
+        {
+            return "";
+        }
+        return id;
     }
 
     std::string commitFolder(const std::string& id) const
@@ -124,6 +142,34 @@ public:
     std::string getPath() const override
     {
         return repoPath;
+    }
+
+    void loadRepository(Repository& repository) const override
+    {
+        checkReady();
+        repository.clear();
+
+        MyArrayList<std::string> paths = files.listFiles(repoPath + "/commits");
+        for (int i = 0; i < paths.size(); i++)
+        {
+            std::string id = commitIdOfInfoPath(paths.get(i));
+            if (id != "")
+            {
+                repository.addCommit(loadCommit(id));
+            }
+        }
+
+        repository.getBranchTree() = loadBranchTree();
+        repository.getRefTable() = loadRefs();
+
+        std::string head = readHead();
+        int length = (int)head.size();
+        while (length > 0 && (head[length - 1] == '\n' || head[length - 1] == ' '))
+        {
+            length--;
+        }
+        repository.setHead(head.substr(0, length));
+        repository.setInitialized(true);     
     }
 
     void initialize() override
@@ -205,7 +251,7 @@ public:
         checkPath(branch);
         if (!files.fileExists(repoPath + "/refs/heads/" + branch))
         {
-            throw NotFoundException("RepositoryStorage: branch not found: " + branch);
+            throw NotFoundException("Branch not found: " + branch);
         }
         return files.readFile(repoPath + "/refs/heads/" + branch);
     }
@@ -423,7 +469,7 @@ public:
         std::string folder = commitFolder(id);
         if (!files.fileExists(folder + "/info"))
         {
-            throw NotFoundException("RepositoryStorage: commit not found: " + id);
+            throw NotFoundException("Commit not found: " + id);
         }
 
         std::istringstream text(files.readFile(folder + "/info"));

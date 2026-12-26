@@ -6,6 +6,7 @@
 #include "../Core/Commit.h"
 #include "../Core/RefTable.h"
 #include "../Core/StagingArea.h"
+#include "../Core/Repository.h"
 #include "../DataStructures/BranchTree.h"
 #include "../DataStructures/MyArrayList.h"
 
@@ -45,6 +46,8 @@ public:
     virtual void saveCommit(const Commit& commit) = 0;
     virtual Commit loadCommit(const std::string& id) const = 0;
     virtual std::string readCommittedFile(const std::string& commitId, const std::string& path) const = 0;
+
+    virtual void loadRepository(Repository& repository) const = 0;
 
     virtual std::string normalizePath(const std::string& path) const = 0;
     virtual bool workingFileExists(const std::string& path) const = 0;

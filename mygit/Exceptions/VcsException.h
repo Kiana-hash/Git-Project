@@ -79,4 +79,36 @@ public:
     }
 };
 
+class NothingToCommitException : public VcsException
+{
+public:
+    NothingToCommitException(const std::string& msg) : VcsException(msg)
+    {
+    }
+};
+
+class NotRegisteredException : public VcsException
+{
+public:
+    NotRegisteredException(const std::string& msg) : VcsException(msg)
+    {
+    }
+};
+
+class DetachedHeadException : public VcsException
+{
+public:
+    DetachedHeadException(const std::string& msg) : VcsException(msg)
+    {
+    }
+};
+
+class MergeInProgressException : public VcsException
+{
+public:
+    MergeInProgressException(const std::string& msg) : VcsException(msg)
+    {
+    }
+};
+
 #endif
