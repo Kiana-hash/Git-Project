@@ -134,7 +134,6 @@ public:
         repository->getBranchTree().addCommit(branch, id);           
         repository->getRefTable().setRef(branch, id);       
         storage->saveRef(branch, id);
-        storage->saveBranchTree(repository->getBranchTree());
 
         storage->clearStaging();
 

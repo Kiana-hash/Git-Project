@@ -122,6 +122,22 @@ private:
         }
     }
 
+    void addBranchCommits(BranchTree& tree, const Branch& branch) const
+    {
+        MyArrayList<std::string> ids;
+        std::string id = branch.getLatestCommitId();
+        while (id != "" && id != branch.getForkCommitId())
+        {
+            ids.add(id);
+            id = loadCommit(id).getParentHash();
+        }
+
+        for (int i = ids.size() - 1; i >= 0; i--)
+        {
+            tree.addCommit(branch.getName(), ids.get(i));
+        }
+    }
+
 public:
     RepositoryStorage(const std::string& root)
     {
@@ -192,12 +208,9 @@ public:
         files.createDirectory(repoPath + "/refs/heads");
         files.createDirectory(repoPath + "/commits");
         files.writeFile(repoPath + "/HEAD", "ref: main");
-        files.writeFile(repoPath + "/refs/heads/main", "");
+        saveBranch(Branch("main", "", "", ""));
         saveConfig(Config());
         files.writeFile(repoPath + "/staging/index", "0\n");
-        BranchTree tree;
-        tree.addBranch("main", "", "");
-        saveBranchTree(tree);
     }
 
     std::string readHead() const override
@@ -239,26 +252,45 @@ public:
         return config;
     }
 
-    void saveRef(const std::string& branch, const std::string& commitId) override
+    void saveBranch(const Branch& branch) override
     {
         checkReady();
-        checkPath(branch);
+        checkPath(branch.getName());
+
+        std::string text = "";
+        text += branch.getLatestCommitId() + "\n";
+        text += branch.getParentName() + "\n";
+        text += branch.getForkCommitId() + "\n";
+        files.writeFile(repoPath + "/refs/heads/" + branch.getName(), text);
+    }
+
+    Branch loadBranch(const std::string& name) const override
+    {
+        checkReady();
+        checkPath(name);
+        if (!files.fileExists(repoPath + "/refs/heads/" + name))
+        {
+            throw NotFoundException("Branch not found: " + name);
+        }
+
+        MyArrayList<std::string> lines = files.readLines(repoPath + "/refs/heads/" + name);
+        return Branch(name, lines.get(1), lines.get(2), lines.get(0));
+    }
+
+    void saveRef(const std::string& branch, const std::string& commitId) override
+    {
         if (!commitId.empty())
         {
             checkId(commitId);
         }
-        files.writeFile(repoPath + "/refs/heads/" + branch, commitId);
+        Branch info = loadBranch(branch);
+        info.setLatestCommitId(commitId);
+        saveBranch(info);
     }
 
     std::string loadRef(const std::string& branch) const override
     {
-        checkReady();
-        checkPath(branch);
-        if (!files.fileExists(repoPath + "/refs/heads/" + branch))
-        {
-            throw NotFoundException("Branch not found: " + branch);
-        }
-        return files.readFile(repoPath + "/refs/heads/" + branch);
+        return loadBranch(branch).getLatestCommitId();
     }
 
     RefTable loadRefs() const override
@@ -273,55 +305,35 @@ public:
         return refs;
     }
 
-    void saveBranchTree(const BranchTree& tree) override
-    {
-        checkReady();
-        MyArrayList<std::string> names = tree.getBranchNames();
-        std::string text = std::to_string(names.size()) + "\n";
-
-        for (int i = 0; i < names.size(); i++)
-        {
-            std::string name = names.get(i);
-            checkPath(name);
-            const MyLinkedList<std::string>& commits = tree.getCommits(name);
-
-            text += name + "\n";
-            text += tree.getParentName(name) + "\n";
-            text += tree.getForkCommitId(name) + "\n";
-            text += std::to_string(commits.size()) + "\n";
-
-            for (int j = 0; j < commits.size(); j++)
-            {
-                text += commits.get(j) + "\n";
-            }
-        }
-        files.writeFile(repoPath + "/refs/branch-tree", text);
-    }
-
     BranchTree loadBranchTree() const override
     {
         checkReady();
-        MyArrayList<std::string> lines = files.readLines(repoPath + "/refs/branch-tree");
-        int next = 0;  
-
+        MyArrayList<std::string> names = files.listFiles(repoPath + "/refs/heads");
         BranchTree tree;
-        int count = toNumber(lines.get(next++));
 
-        for (int i = 0; i < count; i++)
+
+        while (tree.size() < names.size())
         {
-            std::string name = lines.get(next++);
-            std::string parent = lines.get(next++);
-            std::string fork = lines.get(next++);
-            int commitsCount = toNumber(lines.get(next++));
+            int sizeBefore = tree.size();
 
-            checkPath(name);
-            tree.addBranch(name, parent, fork);
-
-            for (int j = 0; j < commitsCount; j++)
+            for (int i = 0; i < names.size(); i++)
             {
-                std::string id = lines.get(next++);
-                checkId(id);
-                tree.addCommit(name, id);
+                Branch branch = loadBranch(names.get(i));
+                std::string parent = branch.getParentName();
+
+                bool notAdded = !tree.containsBranch(branch.getName());
+                bool parentReady = parent == "" || tree.containsBranch(parent);
+
+                if (notAdded && parentReady)
+                {
+                    tree.addBranch(branch.getName(), parent, branch.getForkCommitId());
+                    addBranchCommits(tree, branch);
+                }
+            }
+
+            if (tree.size() == sizeBefore)
+            {
+                throw StorageException("RepositoryStorage: a parent branch is missing");
             }
         }
         return tree;

@@ -3,10 +3,11 @@
 
 #include <string>
 #include "../Core/Config.h"
+#include "../Core/Repository.h"
+#include "../Core/Branch.h"
 #include "../Core/Commit.h"
 #include "../Core/RefTable.h"
 #include "../Core/StagingArea.h"
-#include "../Core/Repository.h"
 #include "../DataStructures/BranchTree.h"
 #include "../DataStructures/MyArrayList.h"
 
@@ -18,6 +19,7 @@ public:
     }
 
     virtual bool isInitialized() const = 0;
+    virtual void loadRepository(Repository& repository) const = 0;
     virtual void initialize() = 0;                
     virtual std::string getPath() const = 0;         
 
@@ -27,11 +29,11 @@ public:
     virtual void saveConfig(const Config& config) = 0;
     virtual Config loadConfig() const = 0;
 
+    virtual void saveBranch(const Branch& branch) = 0;
+    virtual Branch loadBranch(const std::string& name) const = 0;
     virtual void saveRef(const std::string& branch, const std::string& commitId) = 0;
     virtual std::string loadRef(const std::string& branch) const = 0;
     virtual RefTable loadRefs() const = 0;
-
-    virtual void saveBranchTree(const BranchTree& tree) = 0;
     virtual BranchTree loadBranchTree() const = 0;
 
     virtual void saveMergeState(const std::string& content) = 0;
@@ -46,8 +48,6 @@ public:
     virtual void saveCommit(const Commit& commit) = 0;
     virtual Commit loadCommit(const std::string& id) const = 0;
     virtual std::string readCommittedFile(const std::string& commitId, const std::string& path) const = 0;
-
-    virtual void loadRepository(Repository& repository) const = 0;
 
     virtual std::string normalizePath(const std::string& path) const = 0;
     virtual bool workingFileExists(const std::string& path) const = 0;
