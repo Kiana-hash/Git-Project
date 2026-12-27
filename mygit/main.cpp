@@ -5,6 +5,7 @@
 #include "Service/RepositoryService.h"
 #include "Service/WorkspaceService.h"
 #include "Service/CommitService.h"
+#include "Service/HistoryService.h"
 #include "Core/Repository.h"
 #include "View/ConsoleView.h"
 #include "View/CLI.h"
@@ -38,7 +39,8 @@ int main(int argc, char* argv[])
         RepositoryService repositoryService(&storage, &repository);
         WorkspaceService workspaceService(&storage, &repository);
         CommitService commitService(&storage, &repository);
-        CLI cli(&repositoryService, &workspaceService, &commitService, &view);
+        HistoryService historyService(&repository);
+        CLI cli(&repositoryService, &workspaceService, &commitService,&historyService, &view);
 
         cli.run();
     }
@@ -52,4 +54,5 @@ int main(int argc, char* argv[])
         view.showError(std::string("Unexpected problem: ") + error.what());
         return 1;
     }
+    return 0;
 }

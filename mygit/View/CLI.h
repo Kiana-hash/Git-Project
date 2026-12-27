@@ -7,6 +7,7 @@
 #include "../Service/RepositoryService.h"
 #include "../Service/WorkspaceService.h"
 #include "../Service/CommitService.h"
+#include "../Service/HistoryService.h"
 #include "../Exceptions/VcsException.h"
 
 
@@ -18,6 +19,7 @@ private:
     RepositoryService* repositoryService;
     WorkspaceService* workspaceService;
     CommitService* commitService;
+    HistoryService* historyService;
     ConsoleView* view;
 
     std::string trim(const std::string& text) const
@@ -107,16 +109,19 @@ private:
                "  git ls-files                    List the tracked files\n"
                "  git commit -m \"<message>\"       Save the staged changes as a commit\n"
                "  git status                      Show the state of the files\n"
+               "  git log                         Show the commit history\n"
                "  help                            Show this list\n"
                "  exit                            Leave the program";
     }
 
 public:
-    CLI(RepositoryService* repository, WorkspaceService* workspace, CommitService* commits, ConsoleView* consoleView)
+    CLI(RepositoryService* repository, WorkspaceService* workspace, CommitService* commits, HistoryService* history,
+        ConsoleView* consoleView)
     {
         repositoryService = repository;
         workspaceService = workspace;
         commitService = commits;
+        historyService = history;
         view = consoleView;
     }
 
@@ -179,6 +184,12 @@ public:
         {
             requireArguments(argumentCount, 0, "git status");
             return workspaceService->status();
+        }
+
+        if (command == "log")
+        {
+            requireArguments(argumentCount, 0, "git log");
+            return historyService->log();
         }
 
         throw InvalidCommandException("Unknown git command: " + command + " (type help to see the commands)");
