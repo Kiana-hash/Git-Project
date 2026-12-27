@@ -19,7 +19,9 @@ private:
 
         Record()
         {
-            status = EMPTY;
+             key = K();
+             value = V();
+            status = EMPTY;    
         }
     };
 

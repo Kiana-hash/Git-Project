@@ -11,7 +11,7 @@ enum class ChangeType
     DELETED
 };
 
-std::string changeTypeToString(ChangeType type)
+inline std::string changeTypeToString(ChangeType type)
 {
     if (type == ChangeType::ADDED)
     {
@@ -24,7 +24,7 @@ std::string changeTypeToString(ChangeType type)
     return "DELETED";
 }
 
-ChangeType changeTypeFromString(const std::string& text)
+inline ChangeType changeTypeFromString(const std::string& text)
 {
     if (text == "ADDED")
     {
