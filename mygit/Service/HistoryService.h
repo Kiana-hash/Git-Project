@@ -5,8 +5,10 @@
 #include <ctime>
 #include "../Core/Repository.h"
 #include "../Core/Commit.h"
+#include "../Core/TrackedFile.h"
 #include "../DataStructures/BranchTree.h"
 #include "../DataStructures/MyLinkedList.h"
+#include "../DataStructures/MyArrayList.h"
 
 class HistoryService
 {
@@ -25,7 +27,7 @@ private:
 
     void addCommitText(std::string& text, const std::string& id) const
     {
-        const Commit& commit = repository->getCommit(id);  
+        const Commit& commit = repository->getCommit(id); 
 
         if (text != "")
         {
@@ -50,7 +52,7 @@ private:
     std::string logFromBranch(std::string branch) const
     {
         BranchTree& tree = repository->getBranchTree();
-        std::string wanted = repository->getHeadCommitId();   
+        std::string wanted = repository->getHeadCommitId();  
         std::string text = "";
 
         while (branch != "" && wanted != "")
@@ -73,7 +75,7 @@ private:
                 wanted = tree.getForkCommitId(branch);
             }
 
-            branch = tree.getParentName(branch);  
+            branch = tree.getParentName(branch);   
         }
         return text;
     }
@@ -97,6 +99,47 @@ public:
             return logFromCommit(repository->getHead());
         }
         return logFromBranch(repository->getCurrentBranchName());
+    }
+
+    std::string show(const std::string& id) const
+    {
+        repository->requireInitialized();
+        const Commit& commit = repository->getCommit(id);   
+
+        std::string text = "";
+        addCommitText(text, id);
+
+        Commit parent;
+        if (!commit.isFirstCommit())
+        {
+            parent = repository->getCommit(commit.getParentHash());
+            text += "\nParent: " + parent.getHash();
+        }
+        text += "\nChanges:";
+
+        MyArrayList<TrackedFile> files = commit.getFileList();
+        for (int i = 0; i < files.size(); i++)
+        {
+            if (files.get(i).getSourceCommitId() == id)
+            {
+                std::string label = "new";
+                if (parent.hasFile(files.get(i).getPath()))
+                {
+                    label = "modified";
+                }
+                text += "\n    " + label + ": " + files.get(i).getPath();
+            }
+        }
+
+        MyArrayList<TrackedFile> oldFiles = parent.getFileList();
+        for (int i = 0; i < oldFiles.size(); i++)
+        {
+            if (!commit.hasFile(oldFiles.get(i).getPath()))
+            {
+                text += "\n    deleted: " + oldFiles.get(i).getPath();
+            }
+        }
+        return text;
     }
 };
 
