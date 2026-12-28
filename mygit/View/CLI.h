@@ -110,6 +110,7 @@ private:
                "  git commit -m \"<message>\"       Save the staged changes as a commit\n"
                "  git status                      Show the state of the files\n"
                "  git log                         Show the commit history\n"
+               "  git show <commit_id>            Show one commit and its changes\n"
                "  help                            Show this list\n"
                "  exit                            Leave the program";
     }
@@ -190,6 +191,12 @@ public:
         {
             requireArguments(argumentCount, 0, "git log");
             return historyService->log();
+        }
+
+        if (command == "show")
+        {
+            requireArguments(argumentCount, 1, "git show <commit_id>");
+            return historyService->show(words[2]);
         }
 
         throw InvalidCommandException("Unknown git command: " + command + " (type help to see the commands)");
