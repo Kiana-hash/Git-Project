@@ -8,12 +8,14 @@
 #include "../DataStructures/BranchTree.h"
 #include "../DataStructures/MyArrayList.h"
 #include "../Exceptions/VcsException.h"
+#include "WorkspaceService.h"
 
 class BranchService
 {
 private:
     IRepositoryStorage* storage;
     Repository* repository;
+    WorkspaceService* workspace;
 
     bool isValidName(const std::string& name) const
     {
@@ -61,10 +63,12 @@ private:
     }
 
 public:
-    BranchService(IRepositoryStorage* repositoryStorage, Repository* repositoryInMemory)
+    BranchService(IRepositoryStorage* repositoryStorage, Repository* repositoryInMemory,
+                  WorkspaceService* workspaceService)
     {
         storage = repositoryStorage;
         repository = repositoryInMemory;
+        workspace = workspaceService;
     }
 
     std::string createBranch(const std::string& name)
@@ -92,18 +96,82 @@ public:
         std::string commitId = repository->getHeadCommitId();
 
         storage->saveBranch(Branch(name, parent, commitId, commitId));
-
+        
         repository->getBranchTree().addBranch(name, parent, commitId);
         repository->getRefTable().setRef(name, commitId);
 
         return "Created branch '" + name + "'";
     }
 
+    std::string checkout(const std::string& target)
+    {
+        repository->requireInitialized();
+
+        if (!repository->hasHeadCommit())
+        {
+            throw ValidationException("Cannot checkout before the first commit");
+        }
+        if (storage->loadMergeState() != "")
+        {
+            throw MergeInProgressException("A merge is in progress: finish it before checkout");
+        }
+
+        std::string commitId;
+        std::string newHead;           
+
+        if (repository->getRefTable().hasRef(target))          
+        {
+            commitId = repository->getRefTable().getRef(target);
+            newHead = "ref: " + target;
+        }
+        else if (repository->hasCommit(target))               
+        {
+            commitId = target;
+            newHead = target;
+        }
+        else
+        {
+            throw NotFoundException("No branch or commit is called: " + target);
+        }
+
+        if (!workspace->isClean())
+        {
+            throw ValidationException("You have uncommitted changes or untracked files (see git status)");
+        }
+
+        MyArrayList<TrackedFile> newFiles = repository->getCommit(commitId).getFileList();
+        MyArrayList<std::string> contents;
+        for (int i = 0; i < newFiles.size(); i++)
+        {
+            contents.add(storage->readCommittedFile(commitId, newFiles.get(i).getPath()));
+        }
+
+        MyArrayList<TrackedFile> oldFiles = repository->getHeadCommit().getFileList();
+        for (int i = 0; i < oldFiles.size(); i++)
+        {
+            storage->deleteWorkingFile(oldFiles.get(i).getPath());
+        }
+
+        for (int i = 0; i < newFiles.size(); i++)
+        {
+            storage->writeWorkingFile(newFiles.get(i).getPath(), contents.get(i));
+        }
+
+        storage->writeHead(newHead);
+        repository->setHead(newHead);
+
+        if (repository->isHeadDetached())
+        {
+            return "HEAD is now detached at " + commitId;
+        }
+        return "Switched to branch '" + target + "'";
+    }
+
     std::string listBranches() const
     {
         repository->requireInitialized();
 
-        std::string current = "";      
+        std::string current = "";     
         if (!repository->isHeadDetached())
         {
             current = repository->getCurrentBranchName();

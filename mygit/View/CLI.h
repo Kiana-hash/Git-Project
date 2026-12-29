@@ -116,6 +116,7 @@ private:
                "  git search \"<keyword>\"          Search the commit messages\n"
                "  git branch                      List the branches\n"
                "  git branch <name>               Create a new branch\n"
+               "  git checkout <branch | id>      Switch to a branch or to an old commit\n"
                "  help                            Show this list\n"
                "  exit                            Leave the program";
     }
@@ -219,6 +220,12 @@ public:
             }
             requireArguments(argumentCount, 1, "git branch [<branch_name>]");
             return branchService->createBranch(words[2]);
+        }
+
+        if (command == "checkout")
+        {
+            requireArguments(argumentCount, 1, "git checkout <branch_name | commit_id>");
+            return branchService->checkout(words[2]);
         }
 
         throw InvalidCommandException("Unknown git command: " + command + " (type help to see the commands)");

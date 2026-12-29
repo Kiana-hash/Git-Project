@@ -41,7 +41,7 @@ int main(int argc, char* argv[])
         WorkspaceService workspaceService(&storage, &repository);
         CommitService commitService(&storage, &repository);
         HistoryService historyService(&repository);
-        BranchService branchService(&storage, &repository);
+        BranchService branchService(&storage, &repository, &workspaceService);
         CLI cli(&repositoryService, &workspaceService, &commitService,
                 &historyService, &branchService, &view);
 

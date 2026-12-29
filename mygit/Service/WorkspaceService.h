@@ -94,8 +94,8 @@ private:
         {
             if (last.getFile(path).getHash() == hash)
             {
-                staging.unstage(path); 
-                storage->deleteStagedFile(path);       
+                staging.unstage(path);      
+                storage->deleteStagedFile(path);
                 return;
             }
             type = ChangeType::MODIFIED;
@@ -107,14 +107,15 @@ private:
 
     void stageDeletion(const std::string& path, const Commit& last, StagingArea& staging)
     {
+        storage->deleteStagedFile(path);
+
         if (last.hasFile(path))
         {
             staging.stage(StagedEntry(path, ChangeType::DELETED, ""));
         }
         else
         {
-            staging.unstage(path);
-            storage->deleteStagedFile(path);             
+            staging.unstage(path);          
         }
     }
 
@@ -151,6 +152,33 @@ public:
         repository = repositoryInMemory;
     }
 
+
+    bool isClean() const
+    {
+        if (!storage->loadStagingArea().isEmpty())
+        {
+            return false;                     
+        }
+
+        Commit last = repository->getLastCommit();
+        MyArrayList<std::string> workingFiles = storage->listWorkingFiles();
+
+        for (int i = 0; i < workingFiles.size(); i++)
+        {
+            const std::string& path = workingFiles.get(i);
+            if (!last.hasFile(path))
+            {
+                return false;                   
+            }
+            if (hasher.hashBlob(storage->readWorkingFile(path)) != last.getFile(path).getHash())
+            {
+                return false;                  
+            }
+        }
+
+        return workingFiles.size() == last.getFileCount();
+    }
+
     std::string add(const std::string& pathArgument)
     {
         repository->requireInitialized();
@@ -171,25 +199,25 @@ public:
         MyArrayList<std::string> tracked = getTrackedFiles(last, staging);
         for (int i = 0; i < tracked.size(); i++)
         {
-          const std::string& file = tracked.get(i);
-          bool selected = wholeProject || isInside(file, target) || isInside(target, file);
+            const std::string& file = tracked.get(i);
+            bool selected = wholeProject || isInside(file, target) || isInside(target, file);
 
-        if (selected && !workingTree.containsKey(file))
-        {
-          stageDeletion(file, last, staging);
-          matches++;
+            if (selected && !workingTree.containsKey(file))
+            {
+                stageDeletion(file, last, staging);
+                matches++;
+            }
         }
-       }
 
         MyArrayList<std::string> workingFiles = workingTree.keys();
         for (int i = 0; i < workingFiles.size(); i++)
         {
-         const std::string& file = workingFiles.get(i);
-         if (wholeProject || isInside(file, target))
-         {
-           stageFile(file, last, staging);
-           matches++;
-         }
+            const std::string& file = workingFiles.get(i);
+            if (wholeProject || isInside(file, target))
+            {
+                stageFile(file, last, staging);
+                matches++;
+            }
         }
 
         if (matches == 0 && !wholeProject)
