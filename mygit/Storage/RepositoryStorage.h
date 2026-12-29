@@ -409,6 +409,13 @@ public:
         files.writeFile(repoPath + "/staging/files/" + path, content);
     }
 
+    std::string readStagedFile(const std::string& path) const override
+    {
+        checkReady();
+        checkPath(path);
+        return files.readFile(repoPath + "/staging/files/" + path);
+    }
+
     void deleteStagedFile(const std::string& path) override
     {
         checkReady();
@@ -417,8 +424,8 @@ public:
 
         if (files.fileExists(folder + "/" + path))
         {
-          files.deleteFile(folder + "/" + path);
-          files.deleteEmptyParentFolders(folder, path);
+            files.deleteFile(folder + "/" + path);
+            files.deleteEmptyParentFolders(folder, path);
         }
     }
 

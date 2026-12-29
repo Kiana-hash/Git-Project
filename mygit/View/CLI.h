@@ -108,6 +108,8 @@ private:
                "  git register <name> <email>     Set the author (use \"\" around a name with spaces)\n"
                "  git add <path | .>              Stage a file, a folder or everything\n"
                "  git rm <file_path>              Delete a file and stage its deletion\n"
+               "  git restore <file_path>         Undo the changes made to a file\n"
+               "  git restore --staged <file>     Remove a file from staging\n"
                "  git ls-files                    List the tracked files\n"
                "  git commit -m \"<message>\"       Save the staged changes as a commit\n"
                "  git status                      Show the state of the files\n"
@@ -173,6 +175,16 @@ public:
         {
             requireArguments(argumentCount, 1, "git rm <file_path>");
             return workspaceService->removeFile(words[2]);
+        }
+        if (command == "restore")
+        {
+            if (argumentCount >= 1 && words[2] == "--staged")
+            {
+                requireArguments(argumentCount, 2, "git restore --staged <file_path>");
+                return workspaceService->unstage(words[3]);
+            }
+            requireArguments(argumentCount, 1, "git restore [--staged] <file_path>");
+            return workspaceService->restore(words[2]);
         }
         if (command == "ls-files")
         {

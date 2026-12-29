@@ -43,6 +43,7 @@ public:
     virtual void saveStagingArea(const StagingArea& staging) = 0;
     virtual StagingArea loadStagingArea() const = 0;
     virtual void saveStagedFile(const std::string& path, const std::string& content) = 0;
+    virtual std::string readStagedFile(const std::string& path) const = 0;
     virtual void deleteStagedFile(const std::string& path) = 0;
     virtual void clearStaging() = 0;
 

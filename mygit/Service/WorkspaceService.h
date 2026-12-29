@@ -152,12 +152,12 @@ public:
         repository = repositoryInMemory;
     }
 
-
+    
     bool isClean() const
     {
         if (!storage->loadStagingArea().isEmpty())
         {
-            return false;                     
+            return false;                    
         }
 
         Commit last = repository->getLastCommit();
@@ -168,11 +168,11 @@ public:
             const std::string& path = workingFiles.get(i);
             if (!last.hasFile(path))
             {
-                return false;                   
+                return false;                 
             }
             if (hasher.hashBlob(storage->readWorkingFile(path)) != last.getFile(path).getHash())
             {
-                return false;                  
+                return false;                
             }
         }
 
@@ -249,6 +249,53 @@ public:
         {
             storage->deleteWorkingFile(path);
         }
+        storage->saveStagingArea(staging);
+        return "";
+    }
+
+    std::string restore(const std::string& pathArgument)
+    {
+        repository->requireInitialized();
+        std::string path = storage->normalizePath(pathArgument);
+
+        Commit last = repository->getLastCommit();
+        StagingArea staging = storage->loadStagingArea();
+
+        if (isStagedAsDeleted(staging, path))
+        {
+            throw ValidationException("The deletion is staged: run git restore --staged " + path + " first");
+        }
+
+        std::string content;
+        if (staging.contains(path))             
+        {
+            content = storage->readStagedFile(path);
+        }
+        else if (last.hasFile(path))        
+        {
+            content = storage->readCommittedFile(last.getHash(), path);
+        }
+        else
+        {
+            throw NotFoundException("The file is not tracked: " + path);
+        }
+
+        storage->writeWorkingFile(path, content);
+        return "";
+    }
+
+    std::string unstage(const std::string& pathArgument)
+    {
+        repository->requireInitialized();
+        std::string path = storage->normalizePath(pathArgument);
+
+        StagingArea staging = storage->loadStagingArea();
+        if (!staging.unstage(path))           
+        {
+            throw NotFoundException("The file is not staged: " + path);
+        }
+
+        storage->deleteStagedFile(path);
         storage->saveStagingArea(staging);
         return "";
     }
