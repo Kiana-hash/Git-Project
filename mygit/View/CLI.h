@@ -8,6 +8,7 @@
 #include "../Service/WorkspaceService.h"
 #include "../Service/CommitService.h"
 #include "../Service/HistoryService.h"
+#include "../Service/BranchService.h"
 #include "../Exceptions/VcsException.h"
 
 
@@ -20,6 +21,7 @@ private:
     WorkspaceService* workspaceService;
     CommitService* commitService;
     HistoryService* historyService;
+    BranchService* branchService;
     ConsoleView* view;
 
     std::string trim(const std::string& text) const
@@ -112,18 +114,21 @@ private:
                "  git log                         Show the commit history\n"
                "  git show <commit_id>            Show one commit and its changes\n"
                "  git search \"<keyword>\"          Search the commit messages\n"
+               "  git branch                      List the branches\n"
+               "  git branch <name>               Create a new branch\n"
                "  help                            Show this list\n"
                "  exit                            Leave the program";
     }
 
 public:
     CLI(RepositoryService* repository, WorkspaceService* workspace, CommitService* commits, HistoryService* history,
-        ConsoleView* consoleView)
+        BranchService* branches, ConsoleView* consoleView)
     {
         repositoryService = repository;
         workspaceService = workspace;
         commitService = commits;
         historyService = history;
+        branchService = branches;
         view = consoleView;
     }
 
@@ -204,6 +209,16 @@ public:
         {
             requireArguments(argumentCount, 1, "git search \"<keyword>\"");
             return historyService->search(words[2]);
+        }
+
+        if (command == "branch")
+        {
+            if (argumentCount == 0)
+            {
+                return branchService->listBranches();
+            }
+            requireArguments(argumentCount, 1, "git branch [<branch_name>]");
+            return branchService->createBranch(words[2]);
         }
 
         throw InvalidCommandException("Unknown git command: " + command + " (type help to see the commands)");

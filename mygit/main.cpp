@@ -6,6 +6,7 @@
 #include "Service/WorkspaceService.h"
 #include "Service/CommitService.h"
 #include "Service/HistoryService.h"
+#include "Service/BranchService.h"
 #include "Core/Repository.h"
 #include "View/ConsoleView.h"
 #include "View/CLI.h"
@@ -40,7 +41,9 @@ int main(int argc, char* argv[])
         WorkspaceService workspaceService(&storage, &repository);
         CommitService commitService(&storage, &repository);
         HistoryService historyService(&repository);
-        CLI cli(&repositoryService, &workspaceService, &commitService,&historyService, &view);
+        BranchService branchService(&storage, &repository);
+        CLI cli(&repositoryService, &workspaceService, &commitService,
+                &historyService, &branchService, &view);
 
         cli.run();
     }
