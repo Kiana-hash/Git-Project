@@ -9,11 +9,41 @@
 #include "../DataStructures/BranchTree.h"
 #include "../DataStructures/MyLinkedList.h"
 #include "../DataStructures/MyArrayList.h"
+#include "../DataStructures/MyPriorityQueue.h"
 
 class HistoryService
 {
 private:
     Repository* repository;
+
+    struct SearchResult
+    {
+        int score;    
+        long long time;    
+        std::string id;
+
+        bool operator<(const SearchResult& other) const
+        {
+            if (score != other.score)
+            {
+                return score < other.score;
+            }
+            return time < other.time;       
+        }
+    };
+
+    int countMatches(const std::string& message, const std::string& keyword) const
+    {
+        int count = 0;
+        std::size_t position = message.find(keyword);
+
+        while (position != std::string::npos)
+        {
+            count++;
+            position = message.find(keyword, position + keyword.size()); 
+        }
+        return count;
+    }
 
     std::string formatTime(long long milliseconds) const
     {
@@ -27,7 +57,7 @@ private:
 
     void addCommitText(std::string& text, const std::string& id) const
     {
-        const Commit& commit = repository->getCommit(id); 
+        const Commit& commit = repository->getCommit(id);  
 
         if (text != "")
         {
@@ -71,7 +101,7 @@ private:
                 {
                     addCommitText(text, node->value);
                     node = node->prev;
-                }
+                } 
                 wanted = tree.getForkCommitId(branch);
             }
 
@@ -99,6 +129,45 @@ public:
             return logFromCommit(repository->getHead());
         }
         return logFromBranch(repository->getCurrentBranchName());
+    }
+
+    std::string search(const std::string& keyword) const
+    {
+        repository->requireInitialized();
+        if (keyword == "")
+        {
+            throw ValidationException("The search keyword cannot be empty");
+        }
+
+        MyPriorityQueue<SearchResult> queue;
+        MyArrayList<Commit> commits = repository->getAllCommits();  
+
+        for (int i = 0; i < commits.size(); i++)
+        {
+            int score = countMatches(commits.get(i).getMessage(), keyword);
+            if (score > 0)
+            {
+                SearchResult result;
+                result.score = score;
+                result.time = commits.get(i).getTimestamp();
+                result.id = commits.get(i).getHash();
+                queue.add(result);
+            }
+        }
+
+        if (queue.isEmpty())
+        {
+            return "No commits match: " + keyword;
+        }
+
+        std::string text = "";
+        while (!queue.isEmpty())
+        {
+            SearchResult best = queue.extractRoot();
+            addCommitText(text, best.id);
+            text += "\n    matches: " + std::to_string(best.score);
+        }
+        return text;
     }
 
     std::string show(const std::string& id) const
