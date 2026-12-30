@@ -63,6 +63,62 @@ private:
         return false;
     }
 
+    std::string shortId(const std::string& id) const
+    {
+        if (id.empty())
+        {
+            return "none";
+        }
+        return id.substr(0, 7);
+    }
+
+    void appendBranchTree(const BranchTree& tree, const std::string& branch,const std::string& prefix,
+        bool lastChild,
+        bool rootBranch,
+        const std::string& current,
+        std::string& output) const
+    {
+        if (!output.empty())
+        {
+            output += "\n";
+        }
+
+        output += prefix;
+        if (!rootBranch)
+        {
+            output += lastChild ? "`-- " : "|-- ";
+        }
+
+        output += branch == current ? "* " : "  ";
+        output += branch;
+
+        if (!rootBranch)
+        {
+            output += " (fork: " + shortId(tree.getForkCommitId(branch)) + ")";
+        }
+
+        const RefTable& refs = repository->getRefTable();
+        if (refs.hasRef(branch))
+        {
+            output += " [tip: " + shortId(refs.getRef(branch)) + "]";
+        }
+
+        MyArrayList<std::string> children = tree.getChildNames(branch);
+        std::string childPrefix = prefix;
+        if (!rootBranch)
+        {
+            childPrefix += lastChild ? "    " : "|   ";
+        }
+
+        for (int i = 0; i < children.size(); i++)
+        {
+            appendBranchTree(tree, children.get(i), childPrefix,
+                             i == children.size() - 1, false,
+                             current, output);
+        }
+    }
+
+
 public:
     BranchService(IRepositoryStorage* repositoryStorage, Repository* repositoryInMemory,
                   WorkspaceService* workspaceService)
@@ -173,30 +229,29 @@ public:
     {
         repository->requireInitialized();
 
-        std::string current = "";     
+        const BranchTree& tree = repository->getBranchTree();
+        MyArrayList<std::string> names = tree.getBranchNames();
+        if (names.isEmpty())
+        {
+            return "No branches";
+        }
+
+        std::string current = "";
         if (!repository->isHeadDetached())
         {
             current = repository->getCurrentBranchName();
         }
 
-        MyArrayList<std::string> names = repository->getBranchTree().getBranchNames();
-        std::string text = "";
+        std::string output = "";
         for (int i = 0; i < names.size(); i++)
         {
-            if (i > 0)
+            if (tree.getParentName(names.get(i)).empty())
             {
-                text += "\n";
-            }
-            if (names.get(i) == current)
-            {
-                text += "* " + names.get(i);
-            }
-            else
-            {
-                text += "  " + names.get(i);
+                appendBranchTree(tree, names.get(i), "", true, true,
+                                 current, output);
             }
         }
-        return text;
+        return output;
     }
 };
 
