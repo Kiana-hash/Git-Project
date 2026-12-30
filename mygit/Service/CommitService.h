@@ -74,12 +74,20 @@ public:
         {
             throw DetachedHeadException("HEAD is detached: a commit needs a branch. Use git checkout <branch> first");
         }
-        std::string branch = repository->getCurrentBranchName();
 
         if (storage->loadMergeState() != "")
         {
             throw MergeInProgressException("A merge is in progress: finish it with git conflict resolve first");
         }
+
+        return saveNewCommit(message);
+    }
+
+    std::string saveNewCommit(const std::string& message)
+    {
+        std::string branch = repository->getCurrentBranchName();
+        Config config = storage->loadConfig();
+        StagingArea staging = storage->loadStagingArea();
 
         Commit last = repository->getLastCommit();
         std::string parentId = last.getHash();

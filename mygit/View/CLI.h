@@ -9,6 +9,7 @@
 #include "../Service/CommitService.h"
 #include "../Service/HistoryService.h"
 #include "../Service/BranchService.h"
+#include "../Service/MergeService.h"
 #include "../Exceptions/VcsException.h"
 
 
@@ -22,6 +23,7 @@ private:
     CommitService* commitService;
     HistoryService* historyService;
     BranchService* branchService;
+    MergeService* mergeService;
     ConsoleView* view;
 
     std::string trim(const std::string& text) const
@@ -119,19 +121,21 @@ private:
                "  git branch                      List the branches\n"
                "  git branch <name>               Create a new branch\n"
                "  git checkout <branch | id>      Switch to a branch or to an old commit\n"
+               "  git merge <source_branch>       Merge a branch into the current branch\n"
                "  help                            Show this list\n"
                "  exit                            Leave the program";
     }
 
 public:
     CLI(RepositoryService* repository, WorkspaceService* workspace, CommitService* commits, HistoryService* history,
-        BranchService* branches, ConsoleView* consoleView)
+        BranchService* branches, MergeService* merges, ConsoleView* consoleView)
     {
         repositoryService = repository;
         workspaceService = workspace;
         commitService = commits;
         historyService = history;
         branchService = branches;
+        mergeService = merges;
         view = consoleView;
     }
 
@@ -238,6 +242,12 @@ public:
         {
             requireArguments(argumentCount, 1, "git checkout <branch_name | commit_id>");
             return branchService->checkout(words[2]);
+        }
+
+        if (command == "merge")
+        {
+            requireArguments(argumentCount, 1, "git merge <source_branch>");
+            return mergeService->merge(words[2]);
         }
 
         throw InvalidCommandException("Unknown git command: " + command + " (type help to see the commands)");
