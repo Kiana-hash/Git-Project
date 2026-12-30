@@ -12,6 +12,7 @@
 #include "../Core/StagedEntry.h"
 #include "../Core/ChangeType.h"
 #include "../Core/Config.h"
+#include "../Core/MergeState.h"
 #include "../DataStructures/AVLTree.h"
 #include "../DataStructures/MyArrayList.h"
 #include "../Exceptions/VcsException.h"
@@ -75,9 +76,10 @@ public:
             throw DetachedHeadException("HEAD is detached: a commit needs a branch. Use git checkout <branch> first");
         }
 
-        if (storage->loadMergeState() != "")
+        std::string mergeState = storage->loadMergeState();
+        if (mergeState != "")
         {
-            throw MergeInProgressException("A merge is in progress: finish it with git conflict resolve first");
+            throw MergeInProgressException(MergeState::inProgressMessage(mergeState));
         }
 
         return saveNewCommit(message);

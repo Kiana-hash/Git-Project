@@ -122,6 +122,7 @@ private:
                "  git branch <name>               Create a new branch\n"
                "  git checkout <branch | id>      Switch to a branch or to an old commit\n"
                "  git merge <source_branch>       Merge a branch into the current branch\n"
+               "  git merge --abort               Cancel a merge that has conflicts\n"
                "  help                            Show this list\n"
                "  exit                            Leave the program";
     }
@@ -246,7 +247,11 @@ public:
 
         if (command == "merge")
         {
-            requireArguments(argumentCount, 1, "git merge <source_branch>");
+            requireArguments(argumentCount, 1, "git merge <source_branch | --abort>");
+            if (words[2] == "--abort")
+            {
+                return mergeService->abortMerge();
+            }
             return mergeService->merge(words[2]);
         }
 

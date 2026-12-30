@@ -5,6 +5,7 @@
 #include "../Storage/IRepositoryStorage.h"
 #include "../Core/Repository.h"
 #include "../Core/Branch.h"
+#include "../Core/MergeState.h"
 #include "../DataStructures/BranchTree.h"
 #include "../DataStructures/MyArrayList.h"
 #include "../Exceptions/VcsException.h"
@@ -96,7 +97,7 @@ public:
         std::string commitId = repository->getHeadCommitId();
 
         storage->saveBranch(Branch(name, parent, commitId, commitId));
-        
+
         repository->getBranchTree().addBranch(name, parent, commitId);
         repository->getRefTable().setRef(name, commitId);
 
@@ -111,20 +112,21 @@ public:
         {
             throw ValidationException("Cannot checkout before the first commit");
         }
-        if (storage->loadMergeState() != "")
+        std::string mergeState = storage->loadMergeState();
+        if (mergeState != "")
         {
-            throw MergeInProgressException("A merge is in progress: finish it before checkout");
+            throw MergeInProgressException(MergeState::inProgressMessage(mergeState));
         }
 
         std::string commitId;
-        std::string newHead;           
+        std::string newHead;       
 
-        if (repository->getRefTable().hasRef(target))          
+        if (repository->getRefTable().hasRef(target))        
         {
             commitId = repository->getRefTable().getRef(target);
             newHead = "ref: " + target;
         }
-        else if (repository->hasCommit(target))               
+        else if (repository->hasCommit(target))         
         {
             commitId = target;
             newHead = target;

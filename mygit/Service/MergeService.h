@@ -10,6 +10,9 @@
 #include "../Core/StagedEntry.h"
 #include "../Core/ChangeType.h"
 #include "../Core/Config.h"
+#include "../Core/Conflict.h"
+#include "../Core/MergeState.h"
+#include "../Algorithms/DiffEngine.h"
 #include "../DataStructures/AVLTree.h"
 #include "../DataStructures/MyArrayList.h"
 #include "../DataStructures/MyHashMap.h"
@@ -24,13 +27,14 @@ private:
     Repository* repository;
     WorkspaceService* workspace;
     CommitService* commitService;
+    DiffEngine diffEngine;
 
     struct Change
     {
         std::string path;
         ChangeType type = ChangeType::ADDED;
         std::string baseHash;    
-        std::string sourceHash;     
+        std::string sourceHash;
     };
 
     std::string hashOf(const Commit& commit, const std::string& path) const
@@ -100,7 +104,8 @@ private:
         return changes;
     }
 
-    void checkFileFolderClash(const Commit& target, const MyArrayList<Change>& changes) const
+    void checkFileFolderClash(const Commit& target, const MyArrayList<Change>& changes,
+                              const MyArrayList<Conflict>& conflicts) const
     {
         AVLTree<std::string, bool> result;
 
@@ -119,6 +124,10 @@ private:
             {
                 result.put(changes.get(i).path, true);
             }
+        }
+        for (int i = 0; i < conflicts.size(); i++)
+        {
+            result.put(conflicts.get(i).getPath(), true);
         }
 
         MyArrayList<std::string> paths = result.keys();
@@ -165,6 +174,29 @@ private:
         storage->saveStagingArea(staging);
     }
 
+    void writeConflictFiles(const std::string& targetId, const std::string& sourceId,
+                            const MyArrayList<Conflict>& conflicts)
+    {
+        for (int i = 0; i < conflicts.size(); i++)
+        {
+            const Conflict& conflict = conflicts.get(i);
+
+            std::string ours = "";      
+            if (!conflict.isDeletedInOurs())
+            {
+                ours = storage->readCommittedFile(targetId, conflict.getPath());
+            }
+
+            std::string theirs = "";        
+            if (!conflict.isDeletedInTheirs())
+            {
+                theirs = storage->readCommittedFile(sourceId, conflict.getPath());
+            }
+
+            storage->writeWorkingFile(conflict.getPath(), diffEngine.buildConflictText(ours, theirs));
+        }
+    }
+
 public:
     MergeService(IRepositoryStorage* repositoryStorage, Repository* repositoryInMemory,
                  WorkspaceService* workspaceService, CommitService* commits)
@@ -187,9 +219,10 @@ public:
         {
             throw DetachedHeadException("HEAD is detached: checkout a branch first");
         }
-        if (storage->loadMergeState() != "")
+        std::string mergeState = storage->loadMergeState();
+        if (mergeState != "")
         {
-            throw MergeInProgressException("A merge is already in progress");
+            throw MergeInProgressException(MergeState::inProgressMessage(mergeState));
         }
 
         std::string targetBranch = repository->getCurrentBranchName();
@@ -230,33 +263,81 @@ public:
 
         MyArrayList<Change> sourceChanges = findSourceChanges(base, source);
         MyArrayList<Change> changes;               
-        std::string conflicts = "";
+        MyArrayList<Conflict> conflicts;
 
         for (int i = 0; i < sourceChanges.size(); i++)
         {
             const Change& change = sourceChanges.get(i);
             std::string targetHash = hashOf(target, change.path);
 
-            if (targetHash == change.baseHash)         
+            if (targetHash == change.baseHash)        
             {
                 changes.add(change);
             }
-            else if (targetHash != change.sourceHash)   
+            else if (targetHash != change.sourceHash)
             {
-                conflicts += "\n    " + change.path;
+                conflicts.add(Conflict(change.path, targetHash, change.sourceHash));
             }
-          
         }
 
-        if (conflicts != "")
+        checkFileFolderClash(target, changes, conflicts);
+
+        if (!conflicts.isEmpty())
         {
-            throw ValidationException("Conflicts are not supported yet:" + conflicts);
-        }
+            MergeState state(sourceBranch, baseId, sourceId);
+            std::string output = "";
+            for (int i = 0; i < conflicts.size(); i++)
+            {
+                state.addConflict(conflicts.get(i));
+                output += "CONFLICT: " + conflicts.get(i).getPath() + "\n";
+            }
+            storage->saveMergeState(state.toText());
 
-        checkFileFolderClash(target, changes);
+            applyChanges(sourceId, changes);                
+            writeConflictFiles(targetId, sourceId, conflicts);
+            return output + "Merge stopped; resolve conflicts with \"git conflict resolve\"";
+        }
 
         applyChanges(sourceId, changes);
         return commitService->saveNewCommit("Merge branch '" + sourceBranch + "' into '" + targetBranch + "'");
+    }
+
+    std::string abortMerge()
+    {
+        repository->requireInitialized();
+
+        std::string mergeState = storage->loadMergeState();
+        if (mergeState == "")
+        {
+            throw ValidationException("There is no merge to abort");
+        }
+
+        MergeState state = MergeState::fromText(mergeState);
+        std::string headId = repository->getHeadCommitId();
+        Commit head = repository->getCommit(headId);
+        Commit base = repository->getCommit(state.getBaseId());
+        Commit source = repository->getCommit(state.getSourceId());
+
+        MyArrayList<Change> changes = findSourceChanges(base, source);
+        for (int i = 0; i < changes.size(); i++)
+        {
+            const std::string& path = changes.get(i).path;
+            if (!head.hasFile(path) && storage->workingFileExists(path))
+            {
+                storage->deleteWorkingFile(path);
+            }
+        }
+
+        MyArrayList<TrackedFile> files = head.getFileList();
+        for (int i = 0; i < files.size(); i++)
+        {
+            const std::string& path = files.get(i).getPath();
+            storage->writeWorkingFile(path, storage->readCommittedFile(headId, path));
+        }
+
+        storage->clearStaging();
+        storage->clearMergeState();
+        return "Merge aborted";
     }
 };
 
