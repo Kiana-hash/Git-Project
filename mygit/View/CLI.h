@@ -123,6 +123,8 @@ private:
                "  git checkout <branch | id>      Switch to a branch or to an old commit\n"
                "  git merge <source_branch>       Merge a branch into the current branch\n"
                "  git merge --abort               Cancel a merge that has conflicts\n"
+               "  git conflict resolve <file> --use <ours | theirs | manual>\n"
+               "                                  Solve the conflict of one file\n"
                "  help                            Show this list\n"
                "  exit                            Leave the program";
     }
@@ -253,6 +255,17 @@ public:
                 return mergeService->abortMerge();
             }
             return mergeService->merge(words[2]);
+        }
+
+        if (command == "conflict")
+        {
+            std::string usage = "git conflict resolve <file_path> --use <ours | theirs | manual>";
+            requireArguments(argumentCount, 4, usage);
+            if (words[2] != "resolve" || words[4] != "--use")
+            {
+                throw InvalidCommandException("Wrong arguments. Usage: " + usage);
+            }
+            return mergeService->resolveConflict(words[3], words[5]);
         }
 
         throw InvalidCommandException("Unknown git command: " + command + " (type help to see the commands)");

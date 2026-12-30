@@ -21,7 +21,7 @@ private:
             line += text[position];
             position++;
         }
-        position++;                 
+        position++;                
         return line;
     }
 
@@ -62,6 +62,23 @@ public:
         conflicts.add(conflict);
     }
 
+    int findConflict(const std::string& path) const
+    {
+        for (int i = 0; i < conflicts.size(); i++)
+        {
+            if (conflicts.get(i).getPath() == path)
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    void removeConflict(int index)
+    {
+        conflicts.removeAt(index);
+    }
+
     std::string toText() const
     {
         std::string text = sourceBranch + "\n" + baseId + "\n" + sourceId + "\n";
@@ -94,7 +111,7 @@ public:
     static std::string inProgressMessage(const std::string& text)
     {
         MergeState state = fromText(text);
-        std::string message = "A merge is in progress (git merge --abort cancels it). Conflicted files:";
+        std::string message = "A merge is in progress (use git conflict resolve, or git merge --abort). Conflicted files:";
         for (int i = 0; i < state.conflicts.size(); i++)
         {
             message += "\n    " + state.conflicts.get(i).getPath();

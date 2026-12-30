@@ -33,8 +33,8 @@ private:
     {
         std::string path;
         ChangeType type = ChangeType::ADDED;
-        std::string baseHash;    
-        std::string sourceHash;
+        std::string baseHash;      
+        std::string sourceHash;   
     };
 
     std::string hashOf(const Commit& commit, const std::string& path) const
@@ -181,13 +181,13 @@ private:
         {
             const Conflict& conflict = conflicts.get(i);
 
-            std::string ours = "";      
+            std::string ours = "";         
             if (!conflict.isDeletedInOurs())
             {
                 ours = storage->readCommittedFile(targetId, conflict.getPath());
             }
 
-            std::string theirs = "";        
+            std::string theirs = "";  
             if (!conflict.isDeletedInTheirs())
             {
                 theirs = storage->readCommittedFile(sourceId, conflict.getPath());
@@ -262,7 +262,7 @@ public:
         Commit target = repository->getCommit(targetId);
 
         MyArrayList<Change> sourceChanges = findSourceChanges(base, source);
-        MyArrayList<Change> changes;               
+        MyArrayList<Change> changes;      
         MyArrayList<Conflict> conflicts;
 
         for (int i = 0; i < sourceChanges.size(); i++)
@@ -274,7 +274,7 @@ public:
             {
                 changes.add(change);
             }
-            else if (targetHash != change.sourceHash)
+            else if (targetHash != change.sourceHash)  
             {
                 conflicts.add(Conflict(change.path, targetHash, change.sourceHash));
             }
@@ -300,6 +300,75 @@ public:
 
         applyChanges(sourceId, changes);
         return commitService->saveNewCommit("Merge branch '" + sourceBranch + "' into '" + targetBranch + "'");
+    }
+
+    std::string resolveConflict(const std::string& pathArgument, const std::string& option)
+    {
+        repository->requireInitialized();
+
+        std::string mergeState = storage->loadMergeState();
+        if (mergeState == "")
+        {
+            throw ValidationException("There is no merge in progress");
+        }
+        if (option != "ours" && option != "theirs" && option != "manual")
+        {
+            throw ValidationException("Use ours, theirs or manual after --use");
+        }
+
+        MergeState state = MergeState::fromText(mergeState);
+        std::string path = storage->normalizePath(pathArgument);
+
+        int index = state.findConflict(path);
+        if (index == -1)
+        {
+            throw NotFoundException("This file has no conflict: " + path);
+        }
+        Conflict conflict = state.getConflicts().get(index);
+
+        if (option == "manual")
+        {
+            if (storage->workingFileExists(path)
+                && diffEngine.hasConflictMarkers(storage->readWorkingFile(path)))
+            {
+                throw ValidationException("The file still has conflict markers: " + path);
+            }
+        }
+        else
+        {
+            std::string commitId = repository->getHeadCommitId();    
+            bool deleted = conflict.isDeletedInOurs();
+            if (option == "theirs")
+            {
+                commitId = state.getSourceId();
+                deleted = conflict.isDeletedInTheirs();
+            }
+
+            if (!deleted)
+            {
+                storage->writeWorkingFile(path, storage->readCommittedFile(commitId, path));
+            }
+            else if (storage->workingFileExists(path))
+            {
+                storage->deleteWorkingFile(path);
+            }
+        }
+
+        workspace->stagePath(path);
+        std::string output = "Resolved " + path;
+
+        state.removeConflict(index);
+        if (!state.getConflicts().isEmpty())
+        {
+            storage->saveMergeState(state.toText());
+            return output;
+        }
+
+        std::string message = "Merge branch '" + state.getSourceBranch() + "' into '"
+                              + repository->getCurrentBranchName() + "'";
+        output += "\n" + commitService->saveNewCommit(message);
+        storage->clearMergeState();
+        return output;
     }
 
     std::string abortMerge()

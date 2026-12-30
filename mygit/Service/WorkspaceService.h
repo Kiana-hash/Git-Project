@@ -152,12 +152,12 @@ public:
         repository = repositoryInMemory;
     }
 
-    
+
     bool isClean() const
     {
         if (!storage->loadStagingArea().isEmpty())
         {
-            return false;                    
+            return false;                  
         }
 
         Commit last = repository->getLastCommit();
@@ -168,15 +168,31 @@ public:
             const std::string& path = workingFiles.get(i);
             if (!last.hasFile(path))
             {
-                return false;                 
+                return false;              
             }
             if (hasher.hashBlob(storage->readWorkingFile(path)) != last.getFile(path).getHash())
             {
-                return false;                
+                return false;                  
             }
         }
 
         return workingFiles.size() == last.getFileCount();
+    }
+
+    void stagePath(const std::string& path)
+    {
+        Commit last = repository->getLastCommit();
+        StagingArea staging = storage->loadStagingArea();
+
+        if (storage->workingFileExists(path))
+        {
+            stageFile(path, last, staging);
+        }
+        else
+        {
+            stageDeletion(path, last, staging);
+        }
+        storage->saveStagingArea(staging);
     }
 
     std::string add(const std::string& pathArgument)
@@ -194,7 +210,6 @@ public:
         StagingArea staging = storage->loadStagingArea();
         AVLTree<std::string, bool> workingTree = toTree(storage->listWorkingFiles());
         int matches = 0;
-
 
         MyArrayList<std::string> tracked = getTrackedFiles(last, staging);
         for (int i = 0; i < tracked.size(); i++)
@@ -267,11 +282,11 @@ public:
         }
 
         std::string content;
-        if (staging.contains(path))             
+        if (staging.contains(path))           
         {
             content = storage->readStagedFile(path);
         }
-        else if (last.hasFile(path))        
+        else if (last.hasFile(path))            
         {
             content = storage->readCommittedFile(last.getHash(), path);
         }
@@ -290,7 +305,7 @@ public:
         std::string path = storage->normalizePath(pathArgument);
 
         StagingArea staging = storage->loadStagingArea();
-        if (!staging.unstage(path))           
+        if (!staging.unstage(path))             
         {
             throw NotFoundException("The file is not staged: " + path);
         }
