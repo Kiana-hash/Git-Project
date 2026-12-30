@@ -33,8 +33,8 @@ private:
     {
         std::string path;
         ChangeType type = ChangeType::ADDED;
-        std::string baseHash;      
-        std::string sourceHash;    
+        std::string baseHash;     
+        std::string sourceHash;     
     };
 
     std::string hashOf(const Commit& commit, const std::string& path) const
@@ -166,7 +166,7 @@ private:
             {
                 std::string content = storage->readCommittedFile(sourceId, change.path);
                 storage->writeWorkingFile(change.path, content);
-                storage->saveStagedFile(change.path, content); 
+                storage->saveStagedFile(change.path, content);  
                 staging.stage(StagedEntry(change.path, change.type, change.sourceHash));
             }
         }
@@ -181,7 +181,7 @@ private:
         {
             const Conflict& conflict = conflicts.get(i);
 
-            std::string ours = "";       
+            std::string ours = "";    
             if (!conflict.isDeletedInOurs())
             {
                 ours = storage->readCommittedFile(targetId, conflict.getPath());
@@ -195,20 +195,6 @@ private:
 
             storage->writeWorkingFile(conflict.getPath(), diffEngine.buildConflictText(ours, theirs));
         }
-    }
-
-    bool isInHistory(const std::string& headId, const std::string& wantedId) const
-    {
-        std::string id = headId;
-        while (id != "")
-        {
-            if (id == wantedId)
-            {
-                return true;
-            }
-            id = repository->getCommit(id).getParentHash();
-        }
-        return false;
     }
 
 public:
@@ -276,7 +262,7 @@ public:
         Commit target = repository->getCommit(targetId);
 
         MyArrayList<Change> sourceChanges = findSourceChanges(base, source);
-        MyArrayList<Change> changes;          
+        MyArrayList<Change> changes;             
         MyArrayList<Conflict> conflicts;
 
         for (int i = 0; i < sourceChanges.size(); i++)
@@ -284,7 +270,7 @@ public:
             const Change& change = sourceChanges.get(i);
             std::string targetHash = hashOf(target, change.path);
 
-            if (targetHash == change.baseHash)     
+            if (targetHash == change.baseHash)         
             {
                 changes.add(change);
             }
@@ -307,7 +293,7 @@ public:
             }
             storage->saveMergeState(state.toText());
 
-            applyChanges(sourceId, changes);             
+            applyChanges(sourceId, changes);                 
             writeConflictFiles(targetId, sourceId, conflicts);
             return output + "Merge stopped; resolve conflicts with \"git conflict resolve\"";
         }
@@ -337,7 +323,7 @@ public:
         Commit commit = repository->getCommit(commitId);   
         std::string headId = repository->getHeadCommitId();
 
-        if (!isInHistory(headId, commitId))
+        if (!repository->isInHistory(headId, commitId))
         {
             throw ValidationException("That commit is not in the history of this branch");
         }
@@ -351,7 +337,7 @@ public:
         }
 
         std::string parentId = commit.getParentHash();
-        Commit parent;                                 
+        Commit parent;                     
         if (!commit.isFirstCommit())
         {
             parent = repository->getCommit(parentId);
@@ -408,7 +394,7 @@ public:
         }
         else
         {
-            std::string commitId = repository->getHeadCommitId();    
+            std::string commitId = repository->getHeadCommitId();   
             bool deleted = conflict.isDeletedInOurs();
             if (option == "theirs")
             {

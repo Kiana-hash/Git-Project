@@ -141,13 +141,18 @@ private:
 public:
     RepositoryStorage(const std::string& root)
     {
+        setRoot(root);
+    }
+
+    void setRoot(const std::string& folder) override
+    {
         try
         {
-            rootPath = std::filesystem::absolute(root).lexically_normal().generic_string();
+            rootPath = std::filesystem::absolute(folder).lexically_normal().generic_string();
         }
         catch (const std::filesystem::filesystem_error&)
         {
-            throw StorageException("RepositoryStorage: invalid project folder: " + root);
+            throw StorageException("RepositoryStorage: invalid project folder: " + folder);
         }
 
         int length = (int)rootPath.size();
@@ -158,6 +163,46 @@ public:
         rootPath = rootPath.substr(0, length);
 
         repoPath = rootPath + "/.mygit";
+    }
+
+    std::string getRoot() const override
+    {
+        return rootPath;
+    }
+
+    std::string resolvePath(const std::string& path) const override
+    {
+        std::filesystem::path full = std::filesystem::path(rootPath) / path;
+        std::string result = full.lexically_normal().generic_string();
+
+        int length = (int)result.size();
+        while (length > 1 && result[length - 1] == '/')
+        {
+            length--;
+        }
+        return result.substr(0, length);
+    }
+
+    bool isFreeFolder() const override
+    {
+        return files.isMissingOrEmpty(rootPath);
+    }
+
+    void copyCommit(const std::string& id, const std::string& otherRoot) override
+    {
+        checkReady();
+        std::string source = commitFolder(id);
+        std::string destination = otherRoot + "/.mygit/commits/" + id;
+
+        MyArrayList<std::string> paths = files.listFiles(source);
+        for (int i = 0; i < paths.size(); i++)
+        {
+            if (paths.get(i) != "info")
+            {
+                files.copyFile(source + "/" + paths.get(i), destination + "/" + paths.get(i));
+            }
+        }
+        files.copyFile(source + "/info", destination + "/info");
     }
 
     bool isInitialized() const override

@@ -35,6 +35,22 @@ public:
         }
     }
 
+    bool isMissingOrEmpty(const std::string& path) const
+    {
+        try
+        {
+            if (!std::filesystem::exists(path))
+            {
+                return true;
+            }
+            return std::filesystem::is_directory(path) && std::filesystem::is_empty(path);
+        }
+        catch (const std::filesystem::filesystem_error&)
+        {
+            return false;
+        }
+    }
+
     void createDirectory(const std::string& path)
     {
         try

@@ -104,6 +104,16 @@ public:
         return getHeadCommit();
     }
 
+    bool isInHistory(const std::string& headId, const std::string& wantedId) const
+    {
+        std::string id = headId;
+        while (id != "" && id != wantedId)
+        {
+            id = getCommit(id).getParentHash();
+        }
+        return id == wantedId;
+    }
+
     void addCommit(const Commit& commit)
     {
         commits.put(commit.getHash(), commit);

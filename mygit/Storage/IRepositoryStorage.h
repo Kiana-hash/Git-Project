@@ -20,6 +20,11 @@ public:
 
     virtual bool isInitialized() const = 0;
     virtual void loadRepository(Repository& repository) const = 0;
+    virtual void setRoot(const std::string& folder) = 0;
+    virtual std::string getRoot() const = 0;
+    virtual std::string resolvePath(const std::string& path) const = 0;
+    virtual bool isFreeFolder() const = 0;
+    virtual void copyCommit(const std::string& id, const std::string& otherRoot) = 0;
     virtual void initialize() = 0;                
     virtual std::string getPath() const = 0;         
 

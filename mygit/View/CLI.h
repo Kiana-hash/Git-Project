@@ -10,6 +10,7 @@
 #include "../Service/HistoryService.h"
 #include "../Service/BranchService.h"
 #include "../Service/MergeService.h"
+#include "../Service/RemoteService.h"
 #include "../Exceptions/VcsException.h"
 
 
@@ -24,6 +25,7 @@ private:
     HistoryService* historyService;
     BranchService* branchService;
     MergeService* mergeService;
+    RemoteService* remoteService;
     ConsoleView* view;
 
     std::string trim(const std::string& text) const
@@ -126,13 +128,17 @@ private:
                "  git merge --abort               Cancel a merge that has conflicts\n"
                "  git conflict resolve <file> --use <ours | theirs | manual>\n"
                "                                  Solve the conflict of one file\n"
+               "  git remote <remote_path>        Set the remote folder\n"
+               "  git clone <remote> <local>      Copy a repository and move into it\n"
+               "  git push <branch_name>          Send a branch to the remote\n"
                "  help                            Show this list\n"
                "  exit                            Leave the program";
     }
 
 public:
     CLI(RepositoryService* repository, WorkspaceService* workspace, CommitService* commits, HistoryService* history,
-        BranchService* branches, MergeService* merges, ConsoleView* consoleView)
+        BranchService* branches, MergeService* merges,
+        RemoteService* remotes, ConsoleView* consoleView)
     {
         repositoryService = repository;
         workspaceService = workspace;
@@ -140,6 +146,7 @@ public:
         historyService = history;
         branchService = branches;
         mergeService = merges;
+        remoteService = remotes;
         view = consoleView;
     }
 
@@ -273,6 +280,24 @@ public:
                 throw InvalidCommandException("Wrong arguments. Usage: " + usage);
             }
             return mergeService->resolveConflict(words[3], words[5]);
+        }
+
+        if (command == "remote")
+        {
+            requireArguments(argumentCount, 1, "git remote <remote_path>");
+            return remoteService->setRemote(words[2]);
+        }
+
+        if (command == "clone")
+        {
+            requireArguments(argumentCount, 2, "git clone <remote_path> <local_path>");
+            return remoteService->clone(words[2], words[3]);
+        }
+
+        if (command == "push")
+        {
+            requireArguments(argumentCount, 1, "git push <branch_name>");
+            return remoteService->push(words[2]);
         }
 
         throw InvalidCommandException("Unknown git command: " + command + " (type help to see the commands)");
