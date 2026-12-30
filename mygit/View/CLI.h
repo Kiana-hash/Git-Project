@@ -121,6 +121,7 @@ private:
                "  git branch                      List the branches\n"
                "  git branch <name>               Create a new branch\n"
                "  git checkout <branch | id>      Switch to a branch or to an old commit\n"
+               "  git revert <commit_id>          Undo one commit with a new commit\n"
                "  git merge <source_branch>       Merge a branch into the current branch\n"
                "  git merge --abort               Cancel a merge that has conflicts\n"
                "  git conflict resolve <file> --use <ours | theirs | manual>\n"
@@ -245,6 +246,12 @@ public:
         {
             requireArguments(argumentCount, 1, "git checkout <branch_name | commit_id>");
             return branchService->checkout(words[2]);
+        }
+
+        if (command == "revert")
+        {
+            requireArguments(argumentCount, 1, "git revert <commit_id>");
+            return mergeService->revert(words[2]);
         }
 
         if (command == "merge")

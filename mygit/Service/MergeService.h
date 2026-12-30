@@ -34,7 +34,7 @@ private:
         std::string path;
         ChangeType type = ChangeType::ADDED;
         std::string baseHash;      
-        std::string sourceHash;   
+        std::string sourceHash;    
     };
 
     std::string hashOf(const Commit& commit, const std::string& path) const
@@ -138,8 +138,8 @@ private:
             {
                 if (path[j] == '/' && result.containsKey(path.substr(0, j)))
                 {
-                    throw ValidationException("Cannot merge: " + path.substr(0, j)
-                                              + " is a file in one branch and a folder in the other");
+                    throw ValidationException("Cannot do this: " + path.substr(0, j)
+                                              + " would have to be a file and a folder");
                 }
             }
         }
@@ -166,7 +166,7 @@ private:
             {
                 std::string content = storage->readCommittedFile(sourceId, change.path);
                 storage->writeWorkingFile(change.path, content);
-                storage->saveStagedFile(change.path, content);   
+                storage->saveStagedFile(change.path, content); 
                 staging.stage(StagedEntry(change.path, change.type, change.sourceHash));
             }
         }
@@ -181,13 +181,13 @@ private:
         {
             const Conflict& conflict = conflicts.get(i);
 
-            std::string ours = "";         
+            std::string ours = "";       
             if (!conflict.isDeletedInOurs())
             {
                 ours = storage->readCommittedFile(targetId, conflict.getPath());
             }
 
-            std::string theirs = "";  
+            std::string theirs = "";      
             if (!conflict.isDeletedInTheirs())
             {
                 theirs = storage->readCommittedFile(sourceId, conflict.getPath());
@@ -195,6 +195,20 @@ private:
 
             storage->writeWorkingFile(conflict.getPath(), diffEngine.buildConflictText(ours, theirs));
         }
+    }
+
+    bool isInHistory(const std::string& headId, const std::string& wantedId) const
+    {
+        std::string id = headId;
+        while (id != "")
+        {
+            if (id == wantedId)
+            {
+                return true;
+            }
+            id = repository->getCommit(id).getParentHash();
+        }
+        return false;
     }
 
 public:
@@ -262,7 +276,7 @@ public:
         Commit target = repository->getCommit(targetId);
 
         MyArrayList<Change> sourceChanges = findSourceChanges(base, source);
-        MyArrayList<Change> changes;      
+        MyArrayList<Change> changes;          
         MyArrayList<Conflict> conflicts;
 
         for (int i = 0; i < sourceChanges.size(); i++)
@@ -270,7 +284,7 @@ public:
             const Change& change = sourceChanges.get(i);
             std::string targetHash = hashOf(target, change.path);
 
-            if (targetHash == change.baseHash)        
+            if (targetHash == change.baseHash)     
             {
                 changes.add(change);
             }
@@ -293,13 +307,71 @@ public:
             }
             storage->saveMergeState(state.toText());
 
-            applyChanges(sourceId, changes);                
+            applyChanges(sourceId, changes);             
             writeConflictFiles(targetId, sourceId, conflicts);
             return output + "Merge stopped; resolve conflicts with \"git conflict resolve\"";
         }
 
         applyChanges(sourceId, changes);
         return commitService->saveNewCommit("Merge branch '" + sourceBranch + "' into '" + targetBranch + "'");
+    }
+
+    std::string revert(const std::string& commitId)
+    {
+        repository->requireInitialized();
+
+        if (!repository->hasHeadCommit())
+        {
+            throw ValidationException("Cannot revert before the first commit");
+        }
+        if (repository->isHeadDetached())
+        {
+            throw DetachedHeadException("HEAD is detached: checkout a branch first");
+        }
+        std::string mergeState = storage->loadMergeState();
+        if (mergeState != "")
+        {
+            throw MergeInProgressException(MergeState::inProgressMessage(mergeState));
+        }
+
+        Commit commit = repository->getCommit(commitId);   
+        std::string headId = repository->getHeadCommitId();
+
+        if (!isInHistory(headId, commitId))
+        {
+            throw ValidationException("That commit is not in the history of this branch");
+        }
+        if (!storage->loadConfig().isRegistered())
+        {
+            throw NotRegisteredException("No author is set. Run \"git register <name> <email>\" first");
+        }
+        if (!workspace->isClean())
+        {
+            throw ValidationException("You have uncommitted changes or untracked files (see git status)");
+        }
+
+        std::string parentId = commit.getParentHash();
+        Commit parent;                                 
+        if (!commit.isFirstCommit())
+        {
+            parent = repository->getCommit(parentId);
+        }
+        Commit head = repository->getCommit(headId);
+        MyArrayList<Change> changes = findSourceChanges(commit, parent);
+
+        for (int i = 0; i < changes.size(); i++)
+        {
+            const Change& change = changes.get(i);
+            if (hashOf(head, change.path) != change.baseHash)
+            {
+                throw ValidationException("Cannot revert: " + change.path
+                                          + " was changed again in a later commit");
+            }
+        }
+        checkFileFolderClash(head, changes, MyArrayList<Conflict>());
+
+        applyChanges(parentId, changes);
+        return commitService->saveNewCommit("Revert \"" + commit.getMessage() + "\"");
     }
 
     std::string resolveConflict(const std::string& pathArgument, const std::string& option)
