@@ -120,6 +120,7 @@ private:
                "  git log                         Show the commit history\n"
                "  git show <commit_id>            Show one commit and its changes\n"
                "  git search \"<keyword>\"          Search the commit messages\n"
+               "  git search --prefix \"<prefix>\"  Search branch names and commit words by prefix\n"
                "  git branch                      List the branches\n"
                "  git branch <name>               Create a new branch\n"
                "  git checkout <branch | id>      Switch to a branch or to an old commit\n"
@@ -241,6 +242,16 @@ public:
 
         if (command == "search")
         {
+            if (argumentCount > 0 && words[2] == "--prefix")
+            {
+                requireArguments(
+                    argumentCount,
+                    2,
+                    "git search --prefix \"<prefix>\""
+                );
+                return historyService->searchPrefix(words[3]);
+            }
+
             requireArguments(argumentCount, 1, "git search \"<keyword>\"");
             return historyService->search(words[2]);
         }

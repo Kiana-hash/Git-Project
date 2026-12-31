@@ -10,6 +10,7 @@
 #include "../DataStructures/MyLinkedList.h"
 #include "../DataStructures/MyArrayList.h"
 #include "../DataStructures/MyPriorityQueue.h"
+#include "../DataStructures/MyTrie.h"
 
 class HistoryService
 {
@@ -18,8 +19,8 @@ private:
 
     struct SearchResult
     {
-        int score;    
-        long long time;    
+        int score;
+        long long time;
         std::string id;
 
         bool operator<(const SearchResult& other) const
@@ -28,7 +29,22 @@ private:
             {
                 return score < other.score;
             }
-            return time < other.time;       
+            return time < other.time;
+        }
+    };
+
+    struct PrefixSearchResult
+    {
+        long long time;
+        std::string id;
+
+        bool operator<(const PrefixSearchResult& other) const
+        {
+            if (time != other.time)
+            {
+                return time < other.time;
+            }
+            return id < other.id;
         }
     };
 
@@ -167,6 +183,78 @@ public:
             addCommitText(text, best.id);
             text += "\n    matches: " + std::to_string(best.score);
         }
+        return text;
+    }
+
+    std::string searchPrefix(const std::string& prefix) const
+    {
+        repository->requireInitialized();
+
+        if (prefix.empty())
+        {
+            throw ValidationException("The search prefix cannot be empty");
+        }
+
+        for (int i = 0; i < (int)prefix.size(); i++)
+        {
+            char c = prefix[i];
+            bool letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+            bool digit = c >= '0' && c <= '9';
+
+            if (!letter && !digit && c != '-' && c != '_')
+            {
+                throw ValidationException(
+                    "The prefix can contain English letters, digits, - and _"
+                );
+            }
+        }
+
+        const MyTrie& trie = repository->getTrie();
+        MyArrayList<std::string> branches = trie.findBranchNames(prefix);
+        MyArrayList<std::string> commitIds = trie.findCommitIds(prefix);
+
+        MyPriorityQueue<PrefixSearchResult> queue;
+        for (int i = 0; i < commitIds.size(); i++)
+        {
+            const std::string& id = commitIds.get(i);
+            if (repository->hasCommit(id))
+            {
+                PrefixSearchResult result;
+                result.time = repository->getCommit(id).getTimestamp();
+                result.id = id;
+                queue.add(result);
+            }
+        }
+
+        std::string text = "Branches:";
+        if (branches.isEmpty())
+        {
+            text += "\n  No matching branches";
+        }
+        else
+        {
+            for (int i = 0; i < branches.size(); i++)
+            {
+                text += "\n  " + branches.get(i);
+            }
+        }
+
+        text += "\nCommits:";
+        if (queue.isEmpty())
+        {
+            text += "\n  No matching commits";
+        }
+        else
+        {
+            while (!queue.isEmpty())
+            {
+                PrefixSearchResult result = queue.extractRoot();
+                std::string commitText = "";
+                addCommitText(commitText, result.id);
+                text += "\n  " + commitText;
+            }
+        }
+
         return text;
     }
 

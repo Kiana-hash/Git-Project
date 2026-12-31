@@ -233,6 +233,7 @@ public:
 
         repository.getBranchTree() = loadBranchTree();
         repository.getRefTable() = loadRefs();
+        repository.rebuildTrie();
 
         std::string head = readHead();
         int length = (int)head.size();

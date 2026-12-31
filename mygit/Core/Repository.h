@@ -7,6 +7,7 @@
 #include "../DataStructures/BST.h"
 #include "../DataStructures/BranchTree.h"
 #include "../DataStructures/MyArrayList.h"
+#include "../DataStructures/MyTrie.h"
 #include "../Exceptions/VcsException.h"
 
 class Repository
@@ -15,6 +16,7 @@ private:
     BST<std::string, Commit> commits;
     BranchTree branchTree;
     RefTable refTable;
+    MyTrie trie;
     std::string head;
     bool initialized;              
 
@@ -117,6 +119,39 @@ public:
     void addCommit(const Commit& commit)
     {
         commits.put(commit.getHash(), commit);
+        trie.addCommitMessage(commit.getMessage(), commit.getHash());
+    }
+
+    void addBranch(const std::string& name, const std::string& parentName,
+                   const std::string& forkCommitId)
+    {
+        branchTree.addBranch(name, parentName, forkCommitId);
+        trie.addBranchName(name);
+    }
+
+    void rebuildTrie()
+    {
+        trie.clear();
+
+        MyArrayList<Commit> allCommits = commits.values();
+        for (int i = 0; i < allCommits.size(); i++)
+        {
+            trie.addCommitMessage(
+                allCommits.get(i).getMessage(),
+                allCommits.get(i).getHash()
+            );
+        }
+
+        MyArrayList<std::string> branchNames = branchTree.getBranchNames();
+        for (int i = 0; i < branchNames.size(); i++)
+        {
+            trie.addBranchName(branchNames.get(i));
+        }
+    }
+
+    const MyTrie& getTrie() const
+    {
+        return trie;
     }
 
     bool hasCommit(const std::string& id) const
@@ -158,6 +193,7 @@ public:
         commits.clear();
         branchTree.clear();
         refTable.clear();
+        trie.clear();
         head = "";
         initialized = false;
     }

@@ -175,7 +175,7 @@ public:
 
         storage->saveBranch(Branch(name, parent, commitId, commitId));
 
-        repository->getBranchTree().addBranch(name, parent, commitId);
+        repository->addBranch(name, parent, commitId);
         repository->getRefTable().setRef(name, commitId);
 
         return "Created branch '" + name + "'";
