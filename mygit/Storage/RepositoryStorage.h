@@ -6,6 +6,7 @@
 #include "IRepositoryStorage.h"
 #include "FileManager.h"
 #include "../Core/Config.h"
+#include "../Core/PullRequest.h"
 #include "../Core/Commit.h"
 #include "../Core/RefTable.h"
 #include "../DataStructures/BranchTree.h"
@@ -382,6 +383,34 @@ public:
             }
         }
         return tree;
+    }
+
+    void savePullRequest(const PullRequest& request) override
+    {
+        checkReady();
+        std::string text = "";
+        text += request.getTitle() + "\n";
+        text += request.getSourceBranch() + "\n";
+        text += request.getTargetBranch() + "\n";
+        text += request.getStatus() + "\n";
+        files.writeFile(repoPath + "/pull-requests/" + std::to_string(request.getId()), text);
+    }
+
+    MyArrayList<PullRequest> loadPullRequests() const override
+    {
+        checkReady();
+        MyArrayList<PullRequest> requests;
+
+        int id = 1;
+        std::string path = repoPath + "/pull-requests/1";
+        while (files.fileExists(path))
+        {
+            MyArrayList<std::string> lines = files.readLines(path);
+            requests.add(PullRequest(id, lines.get(0), lines.get(1), lines.get(2), lines.get(3)));
+            id++;
+            path = repoPath + "/pull-requests/" + std::to_string(id);
+        }
+        return requests;
     }
 
     void saveMergeState(const std::string& content) override

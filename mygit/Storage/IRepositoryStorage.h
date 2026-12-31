@@ -8,6 +8,7 @@
 #include "../Core/Commit.h"
 #include "../Core/RefTable.h"
 #include "../Core/StagingArea.h"
+#include "../Core/PullRequest.h"
 #include "../DataStructures/BranchTree.h"
 #include "../DataStructures/MyArrayList.h"
 
@@ -41,6 +42,8 @@ public:
     virtual RefTable loadRefs() const = 0;
     virtual BranchTree loadBranchTree() const = 0;
 
+    virtual void savePullRequest(const PullRequest& request) = 0;
+    virtual MyArrayList<PullRequest> loadPullRequests() const = 0;
     virtual void saveMergeState(const std::string& content) = 0;
     virtual std::string loadMergeState() const = 0;     
     virtual void clearMergeState() = 0;

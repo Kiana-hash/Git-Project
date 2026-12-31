@@ -132,6 +132,11 @@ private:
                "  git clone <remote> <local>      Copy a repository and move into it\n"
                "  git push <branch_name>          Send a branch to the remote\n"
                "  git pull <branch_name>          Get a branch's new commits from the remote\n"
+               "  git pull-request <source> <target> -m \"<title>\"\n"
+               "                                  Ask to merge source into target on the remote\n"
+               "  git pull-request --list         Show all pull requests\n"
+               "  git pull-request --accept <id>  Merge an open pull request\n"
+               "  git pull-request --reject <id>  Reject an open pull request\n"
                "  help                            Show this list\n"
                "  exit                            Leave the program";
     }
@@ -305,6 +310,33 @@ public:
         {
             requireArguments(argumentCount, 1, "git pull <branch_name>");
             return remoteService->pull(words[2]);
+        }
+
+        if (command == "pull-request")
+        {
+            if (words[2] == "--list")
+            {
+                requireArguments(argumentCount, 1, "git pull-request --list");
+                return remoteService->listPullRequests();
+            }
+            if (words[2] == "--accept")
+            {
+                requireArguments(argumentCount, 2, "git pull-request --accept <id>");
+                return remoteService->acceptPullRequest(words[3]);
+            }
+            if (words[2] == "--reject")
+            {
+                requireArguments(argumentCount, 2, "git pull-request --reject <id>");
+                return remoteService->rejectPullRequest(words[3]);
+            }
+
+            std::string usage = "git pull-request <source_branch> <target_branch> -m \"<title>\"";
+            requireArguments(argumentCount, 4, usage);
+            if (words[4] != "-m")
+            {
+                throw InvalidCommandException("Wrong arguments. Usage: " + usage);
+            }
+            return remoteService->createPullRequest(words[2], words[3], words[5]);
         }
 
         throw InvalidCommandException("Unknown git command: " + command + " (type help to see the commands)");
