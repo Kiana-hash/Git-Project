@@ -48,13 +48,6 @@ private:
         }
     }
 
-public:
-
-    BranchTree()
-    {
-        root = nullptr;
-    }
-
     Node* copyNode(Node* source, Node* newParent)
     {
         Node* newNode = new Node(source->name);
@@ -77,6 +70,13 @@ public:
         {
             root = copyNode(other.root, nullptr);
         }
+    }
+
+public:
+
+    BranchTree()
+    {
+        root = nullptr;
     }
 
     BranchTree(const BranchTree& other)

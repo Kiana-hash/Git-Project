@@ -233,6 +233,10 @@ public:
     std::string listBranches() const
     {
         repository->requireInitialized();
+        if (!repository->hasHeadCommit())
+        {
+            throw ValidationException("Cannot list branches before the first commit");
+        }
 
         std::string current = "";    
         if (!repository->isHeadDetached())

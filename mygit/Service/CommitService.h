@@ -59,6 +59,12 @@ public:
             throw ValidationException("The commit message cannot be empty");
         }
 
+        std::string mergeState = storage->loadMergeState();
+        if (mergeState != "")
+        {
+            throw MergeInProgressException(MergeState::inProgressMessage(mergeState));
+        }
+
         StagingArea staging = storage->loadStagingArea();
         if (staging.isEmpty())
         {
@@ -74,12 +80,6 @@ public:
         if (repository->isHeadDetached())
         {
             throw DetachedHeadException("HEAD is detached: a commit needs a branch. Use git checkout <branch> first");
-        }
-
-        std::string mergeState = storage->loadMergeState();
-        if (mergeState != "")
-        {
-            throw MergeInProgressException(MergeState::inProgressMessage(mergeState));
         }
 
         return saveNewCommit(message);
