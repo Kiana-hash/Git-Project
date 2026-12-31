@@ -18,7 +18,6 @@ private:
     Repository* repository;
     WorkspaceService* workspace;
 
-    // Only English letters, digits, - and _ are allowed.
     bool isValidName(const std::string& name) const
     {
         if (name == "")
@@ -51,7 +50,6 @@ private:
         return text;
     }
 
-    // Ignores upper/lower case: Windows treats "Test" and "test" as one file.
     bool branchExists(const std::string& name) const
     {
         MyArrayList<std::string> names = repository->getBranchTree().getBranchNames();
@@ -88,10 +86,24 @@ private:
         output += prefix;
         if (!rootBranch)
         {
-            output += lastChild ? "`-- " : "|-- ";
+            if (lastChild)
+            {
+                output += "`-- ";
+            }
+            else
+            {
+                output += "|-- ";
+            }
         }
 
-        output += branch == current ? "* " : "  ";
+        if (branch == current)
+        {
+            output += "* ";
+        }
+        else
+        {
+            output += "  ";
+        }
         output += branch;
 
         if (!rootBranch)
@@ -109,7 +121,14 @@ private:
         std::string childPrefix = prefix;
         if (!rootBranch)
         {
-            childPrefix += lastChild ? "    " : "|   ";
+            if (lastChild)
+            {
+                childPrefix += "    ";
+            }
+            else
+            {
+                childPrefix += "|   ";
+            }
         }
 
         for (int i = 0; i < children.size(); i++)
@@ -154,10 +173,8 @@ public:
         std::string parent = repository->getCurrentBranchName();
         std::string commitId = repository->getHeadCommitId();
 
-        // Save on disk: the fork point and the latest commit are the same at first.
         storage->saveBranch(Branch(name, parent, commitId, commitId));
 
-        // Update memory: a child node with an empty linked list.
         repository->getBranchTree().addBranch(name, parent, commitId);
         repository->getRefTable().setRef(name, commitId);
 
@@ -168,7 +185,6 @@ public:
     {
         repository->requireInitialized();
 
-        // 1) Check everything BEFORE touching any file.
         if (!repository->hasHeadCommit())
         {
             throw ValidationException("Cannot checkout before the first commit");
@@ -180,14 +196,14 @@ public:
         }
 
         std::string commitId;
-        std::string newHead;           // what we will write in the HEAD file
+        std::string newHead;         
 
-        if (repository->getRefTable().hasRef(target))          // target is a branch
+        if (repository->getRefTable().hasRef(target))         
         {
             commitId = repository->getRefTable().getRef(target);
             newHead = "ref: " + target;
         }
-        else if (repository->hasCommit(target))                // target is a commit id
+        else if (repository->hasCommit(target))         
         {
             commitId = target;
             newHead = target;
@@ -202,10 +218,8 @@ public:
             throw ValidationException("You have uncommitted changes or untracked files (see git status)");
         }
 
-        // 2) Replace the files of the current commit with the target's files.
         workspace->switchFiles(repository->getHeadCommitId(), commitId);
 
-        // 3) Move HEAD, on disk and in memory.
         storage->writeHead(newHead);
         repository->setHead(newHead);
 
@@ -220,30 +234,40 @@ public:
     {
         repository->requireInitialized();
 
-        std::string current = "";      // stays "" when HEAD is detached
+        std::string current = "";    
         if (!repository->isHeadDetached())
         {
             current = repository->getCurrentBranchName();
         }
 
-        MyArrayList<std::string> names = repository->getBranchTree().getBranchNames();
-        std::string text = "";
+        const BranchTree& tree = repository->getBranchTree();
+        MyArrayList<std::string> names = tree.getBranchNames();
+
+        if (names.isEmpty())
+        {
+            return "No branches";
+        }
+
+        std::string output = "";
+
+    
         for (int i = 0; i < names.size(); i++)
         {
-            if (i > 0)
+            if (tree.getParentName(names.get(i)).empty())
             {
-                text += "\n";
-            }
-            if (names.get(i) == current)
-            {
-                text += "* " + names.get(i);
-            }
-            else
-            {
-                text += "  " + names.get(i);
+                appendBranchTree(
+                    tree,
+                    names.get(i),
+                    "",
+                    true,
+                    true,
+                    current,
+                    output
+                );
             }
         }
-        return text;
+
+        return output;
     }
 };
 
