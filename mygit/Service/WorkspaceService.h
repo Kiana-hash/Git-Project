@@ -152,12 +152,12 @@ public:
         repository = repositoryInMemory;
     }
 
-
+    
     bool isClean() const
     {
         if (!storage->loadStagingArea().isEmpty())
         {
-            return false;                  
+            return false;                      
         }
 
         Commit last = repository->getLastCommit();
@@ -168,11 +168,11 @@ public:
             const std::string& path = workingFiles.get(i);
             if (!last.hasFile(path))
             {
-                return false;              
+                return false;                 
             }
             if (hasher.hashBlob(storage->readWorkingFile(path)) != last.getFile(path).getHash())
             {
-                return false;                  
+                return false;                 
             }
         }
 
@@ -193,6 +193,34 @@ public:
             stageDeletion(path, last, staging);
         }
         storage->saveStagingArea(staging);
+    }
+
+    void switchFiles(const std::string& oldId, const std::string& newId)
+    {
+        MyArrayList<TrackedFile> newFiles;
+        if (newId != "")
+        {
+            newFiles = repository->getCommit(newId).getFileList();
+        }
+        MyArrayList<std::string> contents;
+        for (int i = 0; i < newFiles.size(); i++)
+        {
+            contents.add(storage->readCommittedFile(newId, newFiles.get(i).getPath()));
+        }
+
+        if (oldId != "")
+        {
+            MyArrayList<TrackedFile> oldFiles = repository->getCommit(oldId).getFileList();
+            for (int i = 0; i < oldFiles.size(); i++)
+            {
+                storage->deleteWorkingFile(oldFiles.get(i).getPath());
+            }
+        }
+
+        for (int i = 0; i < newFiles.size(); i++)
+        {
+            storage->writeWorkingFile(newFiles.get(i).getPath(), contents.get(i));
+        }
     }
 
     std::string add(const std::string& pathArgument)
@@ -282,11 +310,11 @@ public:
         }
 
         std::string content;
-        if (staging.contains(path))           
+        if (staging.contains(path))            
         {
             content = storage->readStagedFile(path);
         }
-        else if (last.hasFile(path))            
+        else if (last.hasFile(path))           
         {
             content = storage->readCommittedFile(last.getHash(), path);
         }

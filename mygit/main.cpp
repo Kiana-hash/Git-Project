@@ -8,6 +8,7 @@
 #include "Service/HistoryService.h"
 #include "Service/BranchService.h"
 #include "Service/MergeService.h"
+#include "Service/RemoteService.h"
 #include "Core/Repository.h"
 #include "View/ConsoleView.h"
 #include "View/CLI.h"
@@ -32,6 +33,7 @@ int main(int argc, char* argv[])
     try
     {
         RepositoryStorage storage(projectFolder);
+        RepositoryStorage remoteStorage(projectFolder);    
         Repository repository;
         if (storage.isInitialized())
         {
@@ -44,8 +46,9 @@ int main(int argc, char* argv[])
         HistoryService historyService(&repository);
         BranchService branchService(&storage, &repository, &workspaceService);
         MergeService mergeService(&storage, &repository, &workspaceService, &commitService);
+        RemoteService remoteService(&storage, &remoteStorage, &repository, &workspaceService);
         CLI cli(&repositoryService, &workspaceService, &commitService,
-                &historyService, &branchService, &mergeService, &view);
+                &historyService, &branchService, &mergeService, &remoteService, &view);
 
         cli.run();
     }

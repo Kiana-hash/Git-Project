@@ -11,13 +11,58 @@
 #include "../Core/MergeState.h"
 #include "../DataStructures/MyArrayList.h"
 #include "../Exceptions/VcsException.h"
+#include "WorkspaceService.h"
 
 class RemoteService
 {
 private:
     IRepositoryStorage* storage;      
-    IRepositoryStorage* remote;       
+    IRepositoryStorage* remote;
     Repository* repository;
+    WorkspaceService* workspace;
+
+    std::string remotePath() const
+    {
+        Config config = storage->loadConfig();
+        if (!config.hasRemote())
+        {
+            throw ValidationException("No remote is set. Run \"git remote <remote_path>\" first");
+        }
+        return config.getRemotePath();
+    }
+
+    void setLocalBranch(Repository& remoteRepository, const std::string& name, const std::string& newId)
+    {
+        if (repository->getRefTable().hasRef(name))
+        {
+            storage->saveRef(name, newId);
+            return;
+        }
+
+        Branch info = remote->loadBranch(name);
+        if (info.getParentName() != "")
+        {
+            pullParent(remoteRepository, info.getParentName(), info.getForkCommitId());
+        }
+        storage->saveBranch(Branch(name, info.getParentName(), info.getForkCommitId(), newId));
+    }
+
+    void pullParent(Repository& remoteRepository, const std::string& name, const std::string& forkId)
+    {
+        if (repository->getRefTable().hasRef(name))
+        {
+            std::string localId = repository->getRefTable().getRef(name);
+            if (repository->isInHistory(localId, forkId))
+            {
+                return;                         
+            }
+            if (!remoteRepository.isInHistory(forkId, localId))
+            {
+                throw ValidationException("Pull rejected: the branch " + name + " has commits that were not pushed");
+            }
+        }
+        setLocalBranch(remoteRepository, name, forkId);
+    }
 
     void setRemoteBranch(Repository& remoteRepository, const std::string& name, const std::string& newId)
     {
@@ -42,7 +87,7 @@ private:
             std::string remoteId = remoteRepository.getRefTable().getRef(name);
             if (remoteRepository.isInHistory(remoteId, forkId))
             {
-                return;                        
+                return;                             
             }
             if (!repository->isInHistory(forkId, remoteId))
             {
@@ -54,11 +99,12 @@ private:
 
 public:
     RemoteService(IRepositoryStorage* repositoryStorage, IRepositoryStorage* remoteStorage,
-                  Repository* repositoryInMemory)
+                  Repository* repositoryInMemory, WorkspaceService* workspaceService)
     {
         storage = repositoryStorage;
         remote = remoteStorage;
         repository = repositoryInMemory;
+        workspace = workspaceService;
     }
 
     std::string setRemote(const std::string& path)
@@ -94,14 +140,9 @@ public:
         {
             throw MergeInProgressException(MergeState::inProgressMessage(mergeState));
         }
-        std::string localId = repository->getRefTable().getRef(branch); 
-        Config config = storage->loadConfig();
-        if (!config.hasRemote())
-        {
-            throw ValidationException("No remote is set. Run \"git remote <remote_path>\" first");
-        }
+        std::string localId = repository->getRefTable().getRef(branch);  
 
-        remote->setRoot(config.getRemotePath());
+        remote->setRoot(remotePath());
         if (!remote->isInitialized())
         {
             if (!remote->isFreeFolder())
@@ -144,6 +185,74 @@ public:
         return "Pushed " + branch + " (" + std::to_string(missing.size()) + " new commits)";
     }
 
+    std::string pull(const std::string& branch)
+    {
+        repository->requireInitialized();
+
+        std::string mergeState = storage->loadMergeState();
+        if (mergeState != "")
+        {
+            throw MergeInProgressException(MergeState::inProgressMessage(mergeState));
+        }
+        std::string path = remotePath();
+        if (!workspace->isClean())
+        {
+            throw ValidationException("You have uncommitted changes or untracked files (see git status)");
+        }
+
+        remote->setRoot(path);
+        if (!remote->isInitialized())
+        {
+            throw NotFoundException("There is no repository at the remote yet. Push first");
+        }
+        Repository remoteRepository;
+        remote->loadRepository(remoteRepository);
+
+        if (!remoteRepository.getRefTable().hasRef(branch))
+        {
+            throw NotFoundException("The remote has no branch called: " + branch);
+        }
+        std::string remoteId = remoteRepository.getRefTable().getRef(branch);
+
+        if (repository->getRefTable().hasRef(branch))
+        {
+            std::string localId = repository->getRefTable().getRef(branch);
+            if (!remoteRepository.isInHistory(remoteId, localId))
+            {
+                throw ValidationException("Pull rejected: you have commits that were not pushed");
+            }
+            if (localId == remoteId)
+            {
+                return "Already up to date";
+            }
+        }
+
+        MyArrayList<std::string> missing;
+        std::string id = remoteId;
+        while (id != "" && !repository->hasCommit(id))
+        {
+            missing.add(id);
+            id = remoteRepository.getCommit(id).getParentHash();
+        }
+
+        std::string oldHeadId = repository->getHeadCommitId();
+        for (int i = missing.size() - 1; i >= 0; i--)
+        {
+            remote->copyCommit(missing.get(i), storage->getRoot());
+        }
+        setLocalBranch(remoteRepository, branch, remoteId);
+
+        storage->loadRepository(*repository);
+
+        std::string newHeadId = repository->getHeadCommitId();
+        if (newHeadId != oldHeadId)
+        {
+            workspace->switchFiles(oldHeadId, newHeadId);
+        }
+
+        return "Pulled " + branch + " (" + std::to_string(missing.size()) + " new commits)";
+    }
+
     std::string clone(const std::string& sourcePath, const std::string& targetPath)
     {
         std::string sourceFolder = storage->resolvePath(sourcePath);
@@ -180,18 +289,9 @@ public:
         config.setRemotePath(sourceFolder);
         storage->saveConfig(config);
 
-        std::string headId = source.getRefTable().getRef("main");
-        if (headId != "")
-        {
-            MyArrayList<TrackedFile> files = source.getCommit(headId).getFileList();
-            for (int i = 0; i < files.size(); i++)
-            {
-                const std::string& path = files.get(i).getPath();
-                storage->writeWorkingFile(path, storage->readCommittedFile(headId, path));
-            }
-        }
+        storage->loadRepository(*repository);      
+        workspace->switchFiles("", repository->getHeadCommitId());
 
-        storage->loadRepository(*repository);   
         return "Cloned into " + targetFolder + " (you are now working in that folder)";
     }
 };

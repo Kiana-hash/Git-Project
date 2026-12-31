@@ -131,6 +131,7 @@ private:
                "  git remote <remote_path>        Set the remote folder\n"
                "  git clone <remote> <local>      Copy a repository and move into it\n"
                "  git push <branch_name>          Send a branch to the remote\n"
+               "  git pull <branch_name>          Get a branch's new commits from the remote\n"
                "  help                            Show this list\n"
                "  exit                            Leave the program";
     }
@@ -298,6 +299,12 @@ public:
         {
             requireArguments(argumentCount, 1, "git push <branch_name>");
             return remoteService->push(words[2]);
+        }
+
+        if (command == "pull")
+        {
+            requireArguments(argumentCount, 1, "git pull <branch_name>");
+            return remoteService->pull(words[2]);
         }
 
         throw InvalidCommandException("Unknown git command: " + command + " (type help to see the commands)");
