@@ -251,9 +251,11 @@ public:
         }
         std::string remoteId = remoteRepository.getRefTable().getRef(branch);
 
+        std::string oldBranchId = "";            
         if (repository->getRefTable().hasRef(branch))
         {
             std::string localId = repository->getRefTable().getRef(branch);
+            oldBranchId = localId;
             if (!remoteRepository.isInHistory(remoteId, localId))
             {
                 throw ValidationException("Pull rejected: you have commits that were not pushed");
@@ -278,6 +280,10 @@ public:
             remote->copyCommit(missing.get(i), storage->getRoot());
         }
         setLocalBranch(remoteRepository, branch, remoteId);
+        if (oldBranchId != "")
+        {
+            storage->pushUndo(branch, oldBranchId);  
+        }
 
         storage->loadRepository(*repository);
 

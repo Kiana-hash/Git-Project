@@ -10,6 +10,7 @@
 #include "../Core/Commit.h"
 #include "../Core/RefTable.h"
 #include "../DataStructures/BranchTree.h"
+#include "../DataStructures/MyStack.h"
 #include "../Core/StagingArea.h"
 #include "../Core/ChangeType.h"
 #include "../Exceptions/VcsException.h"
@@ -437,6 +438,45 @@ public:
         {
             files.deleteFile(repoPath + "/MERGE_STATE");
         }
+    }
+
+    void pushUndo(const std::string& branch, const std::string& commitId) override
+    {
+        MyStack<std::string> stack = loadUndoStack();
+        stack.push(branch + " " + commitId);
+        saveUndoStack(stack);
+    }
+
+    MyStack<std::string> loadUndoStack() const override
+    {
+        checkReady();
+        MyStack<std::string> stack;
+        if (!files.fileExists(repoPath + "/UNDO_STACK"))
+        {
+            return stack;
+        }
+
+        MyArrayList<std::string> lines = files.readLines(repoPath + "/UNDO_STACK");
+        for (int i = 0; i < lines.size(); i++)
+        {
+            if (lines.get(i) != "")
+            {
+                stack.push(lines.get(i));
+            }
+        }
+        return stack;
+    }
+
+    void saveUndoStack(const MyStack<std::string>& stack) override
+    {
+        checkReady();
+        MyStack<std::string> copy = stack;
+        std::string text = "";
+        while (!copy.isEmpty())
+        {
+            text = copy.pop() + "\n" + text;    
+        }
+        files.writeFile(repoPath + "/UNDO_STACK", text);
     }
 
     void saveStagingArea(const StagingArea& staging) override

@@ -8,6 +8,7 @@
 #include "../Core/MergeState.h"
 #include "../DataStructures/BranchTree.h"
 #include "../DataStructures/MyArrayList.h"
+#include "../DataStructures/MyStack.h"
 #include "../Exceptions/VcsException.h"
 #include "WorkspaceService.h"
 
@@ -139,6 +140,58 @@ private:
         }
     }
 
+    void requireResetAllowed() const
+    {
+        repository->requireInitialized();
+
+        if (!repository->hasHeadCommit())
+        {
+            throw ValidationException("Cannot reset before the first commit");
+        }
+        if (repository->isHeadDetached())
+        {
+            throw DetachedHeadException("HEAD is detached: checkout a branch first");
+        }
+        std::string mergeState = storage->loadMergeState();
+        if (mergeState != "")
+        {
+            throw MergeInProgressException(MergeState::inProgressMessage(mergeState));
+        }
+    }
+
+    void checkChildBranches(const std::string& branch, const std::string& targetId) const
+    {
+        const BranchTree& tree = repository->getBranchTree();
+        MyArrayList<std::string> children = tree.getChildNames(branch);
+
+        for (int i = 0; i < children.size(); i++)
+        {
+            if (!repository->isInHistory(targetId, tree.getForkCommitId(children.get(i))))
+            {
+                throw ValidationException("Cannot move " + branch + " there: the branch "
+                                          + children.get(i) + " starts from a later commit");
+            }
+        }
+    }
+
+    void moveBranch(const std::string& branch, const std::string& targetId)
+    {
+        Branch info = storage->loadBranch(branch);
+
+        std::string forkId = "";
+        if (info.getParentName() != "")
+        {
+            std::string parentHead = storage->loadRef(info.getParentName());
+            forkId = targetId;
+            while (!repository->isInHistory(parentHead, forkId))
+            {
+                forkId = repository->getCommit(forkId).getParentHash();
+            }
+        }
+
+        storage->saveBranch(Branch(branch, info.getParentName(), forkId, targetId));
+        storage->loadRepository(*repository);
+    }
 
 public:
     BranchService(IRepositoryStorage* repositoryStorage, Repository* repositoryInMemory,
@@ -228,6 +281,94 @@ public:
             return "HEAD is now detached at " + commitId;
         }
         return "Switched to branch '" + target + "'";
+    }
+
+    void checkReset(const std::string& targetId) const
+    {
+        requireResetAllowed();
+
+        if (!repository->hasCommit(targetId))
+        {
+            throw NotFoundException("Commit not found: " + targetId);
+        }
+        if (!repository->isInHistory(repository->getHeadCommitId(), targetId))
+        {
+            throw ValidationException("That commit is not in the history of this branch");
+        }
+        checkChildBranches(repository->getCurrentBranchName(), targetId);
+    }
+
+    std::string reset(const std::string& mode, const std::string& targetId)
+    {
+        checkReset(targetId);
+
+        std::string branch = repository->getCurrentBranchName();
+        std::string oldId = repository->getHeadCommitId();
+
+        if (mode == "--soft")
+        {
+            workspace->stageDifference(oldId, targetId);
+        }
+        else if (mode == "--hard")
+        {
+            workspace->resetFiles(oldId, targetId);
+        }
+        else
+        {
+            storage->clearStaging();
+        }
+
+        moveBranch(branch, targetId);
+        if (oldId != targetId)
+        {
+            storage->pushUndo(branch, oldId);
+        }
+
+        return "Moved " + branch + " to " + targetId.substr(0, 7);
+    }
+
+    std::string checkUndo() const
+    {
+        repository->requireInitialized();
+
+        MyStack<std::string> stack = storage->loadUndoStack();
+        if (stack.isEmpty())
+        {
+            throw ValidationException("There is nothing to undo");
+        }
+        requireResetAllowed();
+
+        std::string line = stack.top();               
+        int space = (int)line.find(' ');
+        std::string branch = line.substr(0, space);
+        std::string targetId = line.substr(space + 1);
+
+        if (branch != repository->getCurrentBranchName())
+        {
+            throw ValidationException("The last operation changed the branch " + branch
+                                      + ". Checkout that branch first");
+        }
+        if (!repository->hasCommit(targetId))
+        {
+            throw NotFoundException("Commit not found: " + targetId);
+        }
+        checkChildBranches(branch, targetId);
+        return targetId;
+    }
+
+    std::string undo()
+    {
+        std::string targetId = checkUndo();
+        std::string branch = repository->getCurrentBranchName();
+
+        workspace->resetFiles(repository->getHeadCommitId(), targetId);
+        moveBranch(branch, targetId);
+
+        MyStack<std::string> stack = storage->loadUndoStack();
+        stack.pop();                                    
+        storage->saveUndoStack(stack);
+
+        return "Undone: " + branch + " is back at " + targetId.substr(0, 7);
     }
 
     std::string listBranches() const

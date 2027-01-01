@@ -97,6 +97,18 @@ private:
         return count;
     }
 
+    bool confirm()
+    {
+        view->showLine("Unsaved changes in tracked files will be lost. Continue? (y/n)");
+        std::string answer;
+        if (!view->readLine(answer))
+        {
+            return false;
+        }
+        answer = trim(answer);
+        return answer == "y" || answer == "Y";
+    }
+
     void requireArguments(int actual, int expected, const std::string& usage) const
     {
         if (actual != expected)
@@ -126,6 +138,9 @@ private:
                "  git branch <name>               Create a new branch\n"
                "  git checkout <branch | id>      Switch to a branch or to an old commit\n"
                "  git revert <commit_id>          Undo one commit with a new commit\n"
+               "  git reset [--soft | --mixed | --hard] <commit_id>\n"
+               "                                  Move the branch back to an older commit\n"
+               "  git reset --undo                Undo the last change of a branch pointer\n"
                "  git merge <source_branch>       Merge a branch into the current branch\n"
                "  git merge --abort               Cancel a merge that has conflicts\n"
                "  git conflict resolve <file> --use <ours | theirs | manual>\n"
@@ -284,6 +299,47 @@ public:
             return mergeService->revert(words[2]);
         }
 
+        if (command == "reset")
+        {
+            std::string usage = "git reset [--soft | --mixed | --hard] <commit_id>  or  git reset --undo";
+
+            if (argumentCount == 1 && words[2] == "--undo")
+            {
+                branchService->checkUndo();          
+                if (!confirm())
+                {
+                    return "Undo cancelled";
+                }
+                return branchService->undo();
+            }
+
+            std::string mode = "--mixed";         
+            std::string id = words[2];
+            if (argumentCount == 2)
+            {
+                mode = words[2];
+                id = words[3];
+            }
+            else
+            {
+                requireArguments(argumentCount, 1, usage);
+            }
+
+            if ((mode != "--soft" && mode != "--mixed" && mode != "--hard") || id.substr(0, 2) == "--")
+            {
+                throw InvalidCommandException("Wrong arguments. Usage: " + usage);
+            }
+
+            if (mode == "--hard")
+            {
+                branchService->checkReset(id);
+                if (!confirm())
+                {
+                    return "Reset cancelled";
+                }
+            }
+            return branchService->reset(mode, id);
+        }
         if (command == "merge")
         {
             requireArguments(argumentCount, 1, "git merge <source_branch | --abort>");

@@ -11,6 +11,7 @@
 #include "../Core/PullRequest.h"
 #include "../DataStructures/BranchTree.h"
 #include "../DataStructures/MyArrayList.h"
+#include "../DataStructures/MyStack.h"
 
 class IRepositoryStorage
 {
@@ -47,6 +48,10 @@ public:
     virtual void saveMergeState(const std::string& content) = 0;
     virtual std::string loadMergeState() const = 0;     
     virtual void clearMergeState() = 0;
+
+    virtual void pushUndo(const std::string& branch, const std::string& commitId) = 0;
+    virtual MyStack<std::string> loadUndoStack() const = 0;
+    virtual void saveUndoStack(const MyStack<std::string>& stack) = 0;
 
     virtual void saveStagingArea(const StagingArea& staging) = 0;
     virtual StagingArea loadStagingArea() const = 0;

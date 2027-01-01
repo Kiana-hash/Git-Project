@@ -144,6 +144,10 @@ public:
         repository->getBranchTree().addCommit(branch, id);           
         repository->getRefTable().setRef(branch, id);       
         storage->saveRef(branch, id);
+        if (parentId != "")
+        {
+            storage->pushUndo(branch, parentId);  
+        }
 
         storage->clearStaging();
 

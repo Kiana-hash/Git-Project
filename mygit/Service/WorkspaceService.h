@@ -226,6 +226,129 @@ public:
         }
     }
 
+    void stageDifference(const std::string& oldId, const std::string& targetId)
+    {
+        Commit old = repository->getCommit(oldId);
+        Commit target = repository->getCommit(targetId);
+        StagingArea staging = storage->loadStagingArea();
+
+        AVLTree<std::string, std::string> next;
+        MyArrayList<TrackedFile> oldFiles = old.getFileList();
+        for (int i = 0; i < oldFiles.size(); i++)
+        {
+            next.put(oldFiles.get(i).getPath(), oldFiles.get(i).getHash());
+        }
+        MyArrayList<StagedEntry> entries = staging.getEntries();
+        for (int i = 0; i < entries.size(); i++)
+        {
+            if (entries.get(i).getType() == ChangeType::DELETED)
+            {
+                next.remove(entries.get(i).getPath());
+            }
+            else
+            {
+                next.put(entries.get(i).getPath(), entries.get(i).getHash());
+            }
+        }
+
+        StagingArea newStaging;
+        MyArrayList<std::string> paths;
+        MyArrayList<std::string> contents;
+
+        MyArrayList<std::string> nextPaths = next.keys();
+        for (int i = 0; i < nextPaths.size(); i++)
+        {
+            const std::string& path = nextPaths.get(i);
+            std::string hash = next.get(path);
+
+            ChangeType type = ChangeType::ADDED;
+            if (target.hasFile(path))
+            {
+                if (target.getFile(path).getHash() == hash)
+                {
+                    continue;                          
+                }
+                type = ChangeType::MODIFIED;
+            }
+  
+            if (staging.contains(path))
+            {
+                contents.add(storage->readStagedFile(path));
+            }
+            else
+            {
+                contents.add(storage->readCommittedFile(oldId, path));
+            }
+            paths.add(path);
+            newStaging.stage(StagedEntry(path, type, hash));
+        }
+
+        MyArrayList<TrackedFile> targetFiles = target.getFileList();
+        for (int i = 0; i < targetFiles.size(); i++)
+        {
+            if (!next.containsKey(targetFiles.get(i).getPath()))
+            {
+                newStaging.stage(StagedEntry(targetFiles.get(i).getPath(), ChangeType::DELETED, ""));
+            }
+        }
+
+        storage->clearStaging();
+        for (int i = 0; i < paths.size(); i++)
+        {
+            storage->saveStagedFile(paths.get(i), contents.get(i));
+        }
+        storage->saveStagingArea(newStaging);
+    }
+
+    void resetFiles(const std::string& oldId, const std::string& targetId)
+    {
+        Commit old = repository->getCommit(oldId);
+        Commit target = repository->getCommit(targetId);
+        StagingArea staging = storage->loadStagingArea();
+
+        MyArrayList<std::string> tracked = getTrackedFiles(old, staging);
+        AVLTree<std::string, bool> trackedTree = toTree(tracked);
+        MyArrayList<TrackedFile> targetFiles = target.getFileList();
+
+        MyArrayList<std::string> workingFiles = storage->listWorkingFiles();
+        for (int i = 0; i < workingFiles.size(); i++)
+        {
+            const std::string& file = workingFiles.get(i);
+            if (trackedTree.containsKey(file))
+            {
+                continue;
+            }
+            for (int j = 0; j < targetFiles.size(); j++)
+            {
+                const std::string& path = targetFiles.get(j).getPath();
+                if (file != path && (isInside(file, path) || isInside(path, file)))
+                {
+                    throw ValidationException("Cannot reset: the untracked file " + file
+                                              + " is in the way. Move or delete it first");
+                }
+            }
+        }
+
+        MyArrayList<std::string> contents;
+        for (int i = 0; i < targetFiles.size(); i++)
+        {
+            contents.add(storage->readCommittedFile(targetId, targetFiles.get(i).getPath()));
+        }
+
+        for (int i = 0; i < tracked.size(); i++)
+        {
+            if (storage->workingFileExists(tracked.get(i)))
+            {
+                storage->deleteWorkingFile(tracked.get(i));
+            }
+        }
+        for (int i = 0; i < targetFiles.size(); i++)
+        {
+            storage->writeWorkingFile(targetFiles.get(i).getPath(), contents.get(i));
+        }
+        storage->clearStaging();
+    }
+
     std::string add(const std::string& pathArgument)
     {
         repository->requireInitialized();
@@ -379,7 +502,7 @@ public:
         MerkleTree newTree;
         newTree.build(storage->readWorkingFile(path), BLOCK_SIZE);
 
-        MerkleTree oldTree;                         
+        MerkleTree oldTree;                          
         Commit last = repository->getLastCommit();
         bool inLastCommit = last.hasFile(path);
         if (inLastCommit)
