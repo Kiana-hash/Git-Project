@@ -115,6 +115,7 @@ private:
                "  git restore <file_path>         Undo the changes made to a file\n"
                "  git restore --staged <file>     Remove a file from staging\n"
                "  git ls-files                    List the tracked files\n"
+               "  git blocks <path>               Show the changed blocks of a file\n"
                "  git commit -m \"<message>\"       Save the staged changes as a commit\n"
                "  git status                      Show the state of the files\n"
                "  git log                         Show the commit history\n"
@@ -212,6 +213,11 @@ public:
         {
             requireArguments(argumentCount, 0, "git ls-files");
             return workspaceService->listFiles();
+        }
+        if (command == "blocks")
+        {
+            requireArguments(argumentCount, 1, "git blocks <path>");
+            return workspaceService->blocks(words[2]);
         }
         if (command == "commit")
         {

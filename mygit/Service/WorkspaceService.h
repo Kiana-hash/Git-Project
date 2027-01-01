@@ -5,6 +5,7 @@
 #include "../Storage/IRepositoryStorage.h"
 #include "../Core/Repository.h"
 #include "../Algorithms/Hasher.h"
+#include "../Algorithms/MerkleTree.h"
 #include "../Core/Commit.h"
 #include "../Core/StagingArea.h"
 #include "../Core/StagedEntry.h"
@@ -20,6 +21,8 @@ private:
     IRepositoryStorage* storage;       
     Repository* repository;            
     Hasher hasher;
+
+    static const int BLOCK_SIZE = 64;      
 
     bool isWholeProject(const std::string& path) const
     {
@@ -359,6 +362,59 @@ public:
                 text += "\n";
             }
             text += tracked.get(i);
+        }
+        return text;
+    }
+
+    std::string blocks(const std::string& pathArgument)
+    {
+        repository->requireInitialized();
+        std::string path = storage->normalizePath(pathArgument);
+
+        if (!storage->workingFileExists(path))
+        {
+            throw NotFoundException("No file is called: " + pathArgument);
+        }
+
+        MerkleTree newTree;
+        newTree.build(storage->readWorkingFile(path), BLOCK_SIZE);
+
+        MerkleTree oldTree;                         
+        Commit last = repository->getLastCommit();
+        bool inLastCommit = last.hasFile(path);
+        if (inLastCommit)
+        {
+            oldTree.build(storage->readCommittedFile(last.getHash(), path), BLOCK_SIZE);
+        }
+
+        std::string text = "File: " + path;
+        text += "\nBlock size: " + std::to_string(BLOCK_SIZE) + " bytes";
+        text += "\nBlocks: " + std::to_string(newTree.getBlockCount());
+        text += "\nRoot hash: " + newTree.getRootHash();
+
+        if (!inLastCommit)
+        {
+            text += "\nNot in the last commit: all blocks are new";
+        }
+
+        MyArrayList<int> changed = newTree.findChangedBlocks(oldTree);
+        text += "\nChanged blocks:";
+        if (changed.isEmpty())
+        {
+            text += " none";
+        }
+        for (int i = 0; i < changed.size(); i++)
+        {
+            text += " " + std::to_string(changed.get(i));
+        }
+
+        if (oldTree.getBlockCount() > newTree.getBlockCount())
+        {
+            text += "\nRemoved blocks:";
+            for (int i = newTree.getBlockCount() + 1; i <= oldTree.getBlockCount(); i++)
+            {
+                text += " " + std::to_string(i);
+            }
         }
         return text;
     }
